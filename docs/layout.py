@@ -27,6 +27,8 @@ from htmlkit import (
 
 def base_template(content: Fragment, current_page: str) -> Element:
     """Build a documentation page with its current sidebar link marked."""
+    site_url = "https://gavinw.me/htmlkit/"
+    page_url = site_url if current_page == "index.html" else site_url + current_page
     page_links = [
         a(
             label,
@@ -50,6 +52,18 @@ def base_template(content: Fragment, current_page: str) -> Element:
             meta(charset="utf-8"),
             meta(name="viewport", content="width=device-width, initial-scale=1"),
             title("htmlkit"),
+            meta(property="og:title", content="htmlkit"),
+            meta(property="og:description", content="Write HTML in Python."),
+            meta(property="og:type", content="website"),
+            meta(property="og:url", content=page_url),
+            meta(property="og:image", content=f"{site_url}social-preview.jpg"),
+            meta(property="og:image:type", content="image/jpeg"),
+            meta(property="og:image:width", content=1280),
+            meta(property="og:image:height", content=640),
+            meta(
+                property="og:image:alt",
+                content="htmlkit: Write HTML in Python. Neon cyan and magenta angle brackets.",
+            ),
             link(
                 rel="stylesheet",
                 href="https://cdn.jsdelivr.net/npm/bootstrap@6.0.0-alpha.1/dist/css/bootstrap.min.css",

@@ -24,7 +24,23 @@ def test_build_docs(tmp_path: Path) -> None:
     home = (tmp_path / "index.html").read_text(encoding="utf-8")
     elements = (tmp_path / "elements.html").read_text(encoding="utf-8")
     assert home.startswith("<!doctype html>")
-    for filename, page in (("index.html", home), ("elements.html", elements)):
+    for filename, page, url in (
+        ("index.html", home, "https://gavinw.me/htmlkit/"),
+        ("elements.html", elements, "https://gavinw.me/htmlkit/elements.html"),
+    ):
+        head = page.partition("</head>")[0]
+        tags = re.findall(r"<meta\b[^>]*>", head)
+        for prop, value in {
+            "og:title": "htmlkit",
+            "og:description": "Write HTML in Python.",
+            "og:type": "website",
+            "og:url": url,
+            "og:image": "https://gavinw.me/htmlkit/social-preview.jpg",
+        }.items():
+            assert any(
+                f'property="{prop}"' in tag and f'content="{value}"' in tag for tag in tags
+            ), prop
+
         sidebar = page.split("<aside", 1)[1].split("</aside>", 1)[0]
         assert 'aria-label="Navigation"' in sidebar
         assert 'href="index.html"' in sidebar
