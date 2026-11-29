@@ -29,6 +29,12 @@ def base_template(content: Fragment, current_page: str) -> Element:
     """Build a documentation page with its current sidebar link marked."""
     site_url = "https://gavinw.me/htmlkit/"
     page_url = site_url if current_page == "index.html" else site_url + current_page
+    page_title = "htmlkit: Build HTML pages in Python without templates"
+    description = (
+        "Write HTML in Python instead of using Jinja templates. By using htmlkit, developers "
+        "can build simple static websites or fully featured web applications without the extra "
+        "burden of a third-party template language."
+    )
     page_links = [
         a(
             label,
@@ -51,9 +57,12 @@ def base_template(content: Fragment, current_page: str) -> Element:
         head(
             meta(charset="utf-8"),
             meta(name="viewport", content="width=device-width, initial-scale=1"),
-            title("htmlkit"),
-            meta(property="og:title", content="htmlkit"),
-            meta(property="og:description", content="Write HTML in Python."),
+            title(page_title),
+            meta(name="description", content=description),
+            meta(property="og:title", content=page_title),
+            meta(property="og:description", content=description),
+            meta(property="og:site_name", content="htmlkit"),
+            meta(name="twitter:card", content="summary_large_image"),
             meta(property="og:type", content="website"),
             meta(property="og:url", content=page_url),
             meta(property="og:image", content=f"{site_url}opengraph.jpg"),

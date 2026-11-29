@@ -24,15 +24,23 @@ def test_build_docs(tmp_path: Path) -> None:
     home = (tmp_path / "index.html").read_text(encoding="utf-8")
     elements = (tmp_path / "elements.html").read_text(encoding="utf-8")
     assert home.startswith("<!doctype html>")
+    metadata = set()
     for filename, page, url in (
         ("index.html", home, "https://gavinw.me/htmlkit/"),
         ("elements.html", elements, "https://gavinw.me/htmlkit/elements.html"),
     ):
         head = page.partition("</head>")[0]
         tags = re.findall(r"<meta\b[^>]*>", head)
+        (title,) = re.findall(r"<title>(.*?)</title>", head)
+        (description,) = re.findall(r'<meta name="description" content="([^"]*)">', head)
+        metadata.add((title, description))
+        assert 50 <= len(title) <= 60
+        assert description
+        assert '<meta name="twitter:card" content="summary_large_image">' in tags
         for prop, value in {
-            "og:title": "htmlkit",
-            "og:description": "Write HTML in Python.",
+            "og:title": title,
+            "og:description": description,
+            "og:site_name": "htmlkit",
             "og:type": "website",
             "og:url": url,
             "og:image": "https://gavinw.me/htmlkit/opengraph.jpg",
@@ -48,6 +56,7 @@ def test_build_docs(tmp_path: Path) -> None:
         current = re.findall(r'<a [^>]*aria-current="page"[^>]*>', sidebar)
         assert len(current) == 1
         assert f'href="{filename}"' in current[0]
+    assert len(metadata) == 1
     assert "<h1>Home</h1>" in home
     assert '<a href="elements.html">Elements</a>' in home
     assert "<h1>Elements</h1>" in elements
