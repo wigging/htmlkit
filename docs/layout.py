@@ -56,7 +56,7 @@ def base_template(content: Fragment, current_page: str) -> Element:
             meta(property="og:description", content="Write HTML in Python."),
             meta(property="og:type", content="website"),
             meta(property="og:url", content=page_url),
-            meta(property="og:image", content=f"{site_url}social-preview.jpg"),
+            meta(property="og:image", content=f"{site_url}opengraph.jpg"),
             meta(property="og:image:type", content="image/jpeg"),
             meta(property="og:image:width", content=1280),
             meta(property="og:image:height", content=640),

@@ -35,7 +35,7 @@ def test_build_docs(tmp_path: Path) -> None:
             "og:description": "Write HTML in Python.",
             "og:type": "website",
             "og:url": url,
-            "og:image": "https://gavinw.me/htmlkit/social-preview.jpg",
+            "og:image": "https://gavinw.me/htmlkit/opengraph.jpg",
         }.items():
             assert any(
                 f'property="{prop}"' in tag and f'content="{value}"' in tag for tag in tags
