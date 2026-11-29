@@ -31,9 +31,8 @@ def base_template(content: Fragment, current_page: str) -> Element:
     page_url = site_url if current_page == "index.html" else site_url + current_page
     page_title = "htmlkit: Build HTML pages in Python without templates"
     description = (
-        "Write HTML in Python instead of using Jinja templates. By using htmlkit, developers "
-        "can build simple static websites or fully featured web applications without the extra "
-        "burden of a third-party template language."
+        "Write HTML in Python instead of Jinja templates. Use htmlkit for everything "
+        "from a static page to a full web app."
     )
     page_links = [
         a(
