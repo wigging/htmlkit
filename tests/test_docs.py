@@ -30,6 +30,12 @@ def test_build_docs(tmp_path: Path) -> None:
         ("elements.html", elements, "https://gavinw.me/htmlkit/elements.html"),
     ):
         head = page.partition("</head>")[0]
+        for rel, size in (("icon", "32x32"), ("apple-touch-icon", "180x180")):
+            (icon,) = re.findall(rf'<link\b[^>]* rel="{rel}"[^>]*>', head)
+            assert f'sizes="{size}"' in icon
+            (href,) = re.findall(r' href="([^"]+)"', icon)
+            assert (docs / href).is_file()
+
         tags = re.findall(r"<meta\b[^>]*>", head)
         (title,) = re.findall(r"<title>(.*?)</title>", head)
         (description,) = re.findall(r'<meta name="description" content="([^"]*)">', head)
@@ -43,7 +49,7 @@ def test_build_docs(tmp_path: Path) -> None:
             "og:site_name": "htmlkit",
             "og:type": "website",
             "og:url": url,
-            "og:image": "https://gavinw.me/htmlkit/opengraph.jpg",
+            "og:image": "https://gavinw.me/htmlkit/static/opengraph.jpg",
         }.items():
             assert any(
                 f'property="{prop}"' in tag and f'content="{value}"' in tag for tag in tags

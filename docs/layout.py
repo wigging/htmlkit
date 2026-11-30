@@ -57,6 +57,8 @@ def base_template(content: Fragment, current_page: str) -> Element:
             meta(charset="utf-8"),
             meta(name="viewport", content="width=device-width, initial-scale=1"),
             title(page_title),
+            link(rel="icon", type="image/png", sizes="32x32", href="static/favicon.png"),
+            link(rel="apple-touch-icon", sizes="180x180", href="static/apple-touch-icon.png"),
             meta(name="description", content=description),
             meta(property="og:title", content=page_title),
             meta(property="og:description", content=description),
@@ -64,7 +66,7 @@ def base_template(content: Fragment, current_page: str) -> Element:
             meta(name="twitter:card", content="summary_large_image"),
             meta(property="og:type", content="website"),
             meta(property="og:url", content=page_url),
-            meta(property="og:image", content=f"{site_url}opengraph.jpg"),
+            meta(property="og:image", content=f"{site_url}static/opengraph.jpg"),
             meta(property="og:image:type", content="image/jpeg"),
             meta(property="og:image:width", content=1200),
             meta(property="og:image:height", content=630),
@@ -94,7 +96,7 @@ def base_template(content: Fragment, current_page: str) -> Element:
                 href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/styles/atom-one-dark.min.css",
                 media="(prefers-color-scheme: dark)",
             ),
-            link(rel="stylesheet", href="styles.css"),
+            link(rel="stylesheet", href="static/styles.css"),
             script(
                 src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/highlight.min.js"
             ),
