@@ -85,16 +85,19 @@ def _duplicate(attributes: Mapping[str, Attribute]) -> None:
 
 type _Getter = Callable[[Any], object]
 
-# NUL-delimited markers survive escaping. Their IDs are never reused, and the
+# A placeholder renders as a NUL-delimited marker, but templates never search text for
+# markers: each bound string records the span of every placeholder it contains, so text
+# that merely looks like a marker stays text. Marker IDs are never reused, and the
 # accessor caches are weak: placeholder strings and templates own the bindings.
 _BINDING_IDS = count()
 _ATTRIBUTES: WeakValueDictionary[str, _Binding] = WeakValueDictionary()
 # Cache by identity so an arbitrary key cannot root its own template through this
 # registry. The live binding's itemgetter keeps the key (and its identity) alive.
 _KEYS: WeakValueDictionary[int, _Binding] = WeakValueDictionary()
-_PLACEHOLDER = re.compile(r"\x00(\d+)\x00")
-_MARKER = re.compile(r' ([A-Za-z_:][A-Za-z0-9_.:-]*)="([^"]*\x00\d+\x00[^"]*)"|\x00(\d+)\x00')
-_LOST_BINDING = "Binding references were lost; use + or format inside a binding callback"
+# A slot is ``(start, end, binding, name)``, the span of a placeholder in its string. A
+# name of None marks content, "" a value interpolated into attribute text, and any other
+# name a whole `` name="..."`` attribute that a value can drop or flag.
+type _Slot = tuple[int, int, _Binding, str | None]
 type _Template = tuple[list[str], list[_Getter], list[int], list[tuple[int, str | None, _Getter]]]
 
 
@@ -112,16 +115,27 @@ class _Binding:
 _ITEM = _Binding(lambda item: item)
 
 
-class _BoundString(str):
-    """String content that owns its bindings and its compiled template."""
+def _shift(slots: tuple[_Slot, ...], offset: int) -> tuple[_Slot, ...]:
+    """Move slots right by ``offset`` characters."""
+    if len(slots) == 1:
+        # Most bound strings hold one placeholder; skip the generator for them.
+        start, end, binding, name = slots[0]
+        return ((start + offset, end + offset, binding, name),)
+    return tuple(
+        (start + offset, end + offset, binding, name) for start, end, binding, name in slots
+    )
 
-    __slots__ = ("_bindings", "_template")
-    _bindings: tuple[_Binding, ...]
+
+class _BoundString(str):
+    """String content that owns its placeholder slots and its compiled template."""
+
+    __slots__ = ("_slots", "_template")
+    _slots: tuple[_Slot, ...]
     _template: _Template | None
 
-    def __new__(cls, html: str, bindings: tuple[_Binding, ...]) -> Self:
+    def __new__(cls, html: str, slots: tuple[_Slot, ...]) -> Self:
         value = super().__new__(cls, html)
-        value._bindings = bindings
+        value._slots = slots
         value._template = None
         return value
 
@@ -129,13 +143,13 @@ class _BoundString(str):
         return self
 
     def __add__(self, other: str) -> str:
-        bindings = self._bindings
-        if isinstance(other, _BoundString):
-            bindings = tuple(set(bindings).union(other._bindings))
-        return _BoundString(str.__add__(self, other), bindings)
+        slots = self._slots
+        if type(other) is _BoundString:
+            slots += _shift(other._slots, len(self))
+        return _BoundString(str.__add__(self, other), slots)
 
     def __radd__(self, other: str) -> str:
-        return _BoundString(str.__add__(other, self), self._bindings)
+        return _BoundString(str.__add__(other, self), _shift(self._slots, len(other)))
 
     def __copy__(self) -> Self:
         """Share immutable text and its binding ownership when copied."""
@@ -148,12 +162,73 @@ class _BoundString(str):
 
 
 def _join(parts: list[str], separator: str = "") -> str:
-    """Join pieces, propagating binding ownership without scanning their text."""
+    """Join pieces, moving each placeholder slot to its place in the result."""
     html = separator.join(parts)
-    bindings = {
-        binding for part in parts if type(part) is _BoundString for binding in part._bindings
-    }
-    return _BoundString(html, tuple(bindings)) if bindings else html
+    slots: list[_Slot] = []
+    offset = 0
+    step = len(separator)
+    for part in parts:
+        if type(part) is _BoundString:
+            owned = part._slots
+            if len(owned) == 1:
+                start, end, binding, name = owned[0]
+                slots.append((start + offset, end + offset, binding, name))
+            else:
+                slots.extend(_shift(owned, offset))
+        offset += len(part) + step
+    return _BoundString(html, tuple(slots)) if slots else html
+
+
+def _placeholder(binding: _Binding) -> _BoundString:
+    """Return a string holding only the marker of ``binding``."""
+    marker = binding.marker
+    return _BoundString(marker, ((0, len(marker), binding, None),))
+
+
+def _escape_bound(text: _BoundString) -> _BoundString:
+    """Escape the text around placeholders, keeping each placeholder as content."""
+    slots = text._slots
+    if len(slots) == 1:
+        start, end, binding, name = slots[0]
+        if name is None:
+            if not start and end == len(text):
+                # A bare placeholder is only its marker, which has nothing to escape.
+                return text
+            before = _escape(text[:start])
+            offset = len(before)
+            return _BoundString(
+                before + binding.marker + _escape(text[end:]),
+                ((offset, offset + end - start, binding, None),),
+            )
+    pieces: list[str] = []
+    escaped: list[_Slot] = []
+    offset = position = 0
+    for start, end, binding, name in slots:
+        if name:
+            # Narrow a whole attribute to its marker, which ends before the closing quote.
+            end -= 1
+            start = end - len(binding.marker)
+        static = _escape(text[position:start])
+        pieces.append(static)
+        pieces.append(binding.marker)
+        offset += len(static)
+        escaped.append((offset, offset + end - start, binding, None))
+        offset += end - start
+        position = end
+    pieces.append(_escape(text[position:]))
+    return _BoundString("".join(pieces), tuple(escaped))
+
+
+def _attribute_slots(value: _BoundString, name: str | None, offset: int) -> tuple[_Slot, ...]:
+    """Return slots for an escaped value placed ``offset`` characters into its attribute.
+
+    A named attribute whose value is exactly one placeholder becomes a whole attribute
+    slot starting at 0, so the filled value follows the rules for None, False, and True.
+    """
+    slots = value._slots
+    if name and len(slots) == 1 and slots[0][0] == 0 and slots[0][1] == len(value):
+        return ((0, offset + len(value) + 1, slots[0][2], name),)
+    return tuple((start + offset, end + offset, binding, "") for start, end, binding, _ in slots)
 
 
 def bind(accessor: str | _Getter | None = None, /) -> str:
@@ -167,15 +242,14 @@ def bind(accessor: str | _Getter | None = None, /) -> str:
     placeholders through attribute and item access.
     """
     if accessor is None:
-        return _BoundString(_ITEM.marker, (_ITEM,))
+        return _placeholder(_ITEM)
     if type(accessor) is str:
         binding = _ATTRIBUTES.get(accessor)
         if binding is None:
             binding = _ATTRIBUTES[accessor] = _Binding(attrgetter(accessor))
-        return _BoundString(binding.marker, (binding,))
+        return _placeholder(binding)
     if callable(accessor):
-        binding = _Binding(accessor)
-        return _BoundString(binding.marker, (binding,))
+        return _placeholder(_Binding(accessor))
     raise TypeError(f"Unsupported binding accessor: {type(accessor).__name__}")
 
 
@@ -197,13 +271,13 @@ class _Each:
         binding = _KEYS.get(id(key))
         if binding is None:
             binding = _KEYS[id(key)] = _Binding(itemgetter(key))
-        return _BoundString(binding.marker, (binding,))
+        return _placeholder(binding)
 
     def __call__(self, accessor: str | _Getter, /) -> str:
         return bind(accessor)
 
     def __html__(self) -> str:
-        return _BoundString(_ITEM.marker, (_ITEM,))
+        return _placeholder(_ITEM)
 
     def __repr__(self) -> str:
         return "each"
@@ -212,46 +286,27 @@ class _Each:
 each = _Each()
 
 
-def _binding(index: str, bindings: dict[str, _Getter]) -> _Getter:
-    """Look up a marker in the bindings owned by this template."""
-    try:
-        return bindings[index]
-    except KeyError:
-        raise ValueError(_LOST_BINDING) from None
-
-
 def _template(html: _BoundString) -> _Template:
     """Split template HTML into static pieces and slots for bound values.
 
     Content and attribute getters retain their separate evaluation order.
     An attribute slot with no name interpolates a value into static attribute text.
     """
-    bindings = {binding.marker[1:-1]: binding.get for binding in html._bindings}
-    pieces = _MARKER.split(html)
-    parts = [pieces[0]]
+    parts = [""]
     getters: list[_Getter] = []
     slots: list[int] = []
     attributes: list[tuple[int, str | None, _Getter]] = []
-    for name, attribute, content, static in zip(
-        pieces[1::4], pieces[2::4], pieces[3::4], pieces[4::4]
-    ):
-        if content is None:
-            values = _PLACEHOLDER.split(attribute)
-            if len(values) == 3 and not values[0] and not values[2]:
-                attributes.append((len(parts), name, _binding(values[1], bindings)))
-            else:
-                # Literal attribute text is already escaped. Keep it in the row's
-                # static pieces so interpolation needs no per-attribute list or join.
-                parts[-1] += f' {name}="{values[0]}'
-                for index, suffix in zip(values[1::2], values[2::2]):
-                    attributes.append((len(parts), None, _binding(index, bindings)))
-                    parts.extend(("", suffix))
-                parts[-1] += '"' + static
-                continue
-        else:
-            getters.append(_binding(content, bindings))
+    position = 0
+    for start, end, binding, name in html._slots:
+        parts[-1] += html[position:start]
+        if name is None:
+            getters.append(binding.get)
             slots.append(len(parts))
-        parts.extend(("", static))
+        else:
+            attributes.append((len(parts), name or None, binding.get))
+        parts.extend(("", ""))
+        position = end
+    parts[-1] += html[position:]
     return parts, getters, slots, attributes
 
 
@@ -287,15 +342,27 @@ def _fill(template: _Template, items: Iterable[object]) -> Fragment:
                 parts[slot] = content = f" {name}"
                 continue
             elif isinstance(attribute, (str, int, float)):
-                content = escape(str(attribute))
+                content = str(attribute)
+                if type(content) is _BoundString:
+                    # A placeholder value makes this row a template of its own.
+                    content = _escape_bound(content)
+                    if name is None:
+                        content = _BoundString(content, _attribute_slots(content, None, 0))
+                    else:
+                        prefix = f' {name}="'
+                        content = _BoundString(
+                            f'{prefix}{content}"',
+                            _attribute_slots(content, name, len(prefix)),
+                        )
+                    bound = True
+                    del attribute
+                    parts[slot] = content
+                    continue
+                content = escape(content)
             else:
                 raise TypeError(f"Unsupported HTML attribute value: {type(attribute).__name__}")
             if name is not None:
                 content = f' {name}="{content}"'
-            if type(attribute) is _BoundString:
-                content = _BoundString(content, attribute._bindings)
-            if type(content) is _BoundString:
-                bound = True
             # Do not retain converted attribute values during the next getter.
             del attribute
             parts[slot] = content
@@ -329,7 +396,7 @@ def _render_child(child: object) -> str:
     if type(child) is str:
         return _escape(child)
     if isinstance(child, _BoundString):
-        return _BoundString(_escape(child), child._bindings)
+        return _escape_bound(child)
     if child is None:
         return ""
     if type(child) is int:
@@ -477,9 +544,10 @@ class Element(_Markup):
         if isinstance(node, str):
             _, _, opening, closing = self._tag
             count = self._count
-            html = f"{f'{opening}>' * count}{node}{closing * count}"
+            prefix = f"{opening}>" * count
+            html = f"{prefix}{node}{closing * count}"
             if type(node) is _BoundString:
-                html = _BoundString(html, node._bindings)
+                html = _BoundString(html, _shift(node._slots, len(prefix)))
             self._html = html
             return html
         openings: list[str] = []
@@ -492,9 +560,10 @@ class Element(_Markup):
             closings.append(closing * count)
             node = node._inner
         closings.reverse()
-        html = f"{''.join(openings)}{node}{''.join(closings)}"
+        prefix = "".join(openings)
+        html = f"{prefix}{node}{''.join(closings)}"
         if type(node) is _BoundString:
-            html = _BoundString(html, node._bindings)
+            html = _BoundString(html, _shift(node._slots, len(prefix)))
         self._html = html
         return html
 
@@ -557,7 +626,9 @@ class Element(_Markup):
                 inner = first._html
                 html = f"{opening}>{inner}{closing}"
                 element._html = (
-                    _BoundString(html, inner._bindings) if type(inner) is _BoundString else html
+                    _BoundString(html, _shift(inner._slots, len(opening) + 1))
+                    if type(inner) is _BoundString
+                    else html
                 )
                 element._count = 0
                 return element
@@ -570,7 +641,7 @@ class Element(_Markup):
         if attributes:
             names = _ATTRIBUTE_NAMES
             merged: dict[str, Attribute] = {}
-            bindings: set[_Binding] | None = None
+            slots: list[_Slot] | None = None
             if base:
                 # Normalize the new keywords first so they override the inherited
                 # entries in place, then render the whole set from the bare tag.
@@ -596,18 +667,24 @@ class Element(_Markup):
                 elif type(value) is str:
                     opening = f'{opening} {name}="{_escape(value)}"'
                 elif isinstance(value, (str, int, float)):
-                    opening = f'{opening} {name}="{_escape(str(value))}"'
-                    if type(value) is _BoundString:
-                        if bindings is None:
-                            bindings = set(value._bindings)
-                        else:
-                            bindings.update(value._bindings)
+                    text = str(value)
+                    if type(text) is _BoundString:
+                        text = _escape_bound(text)
+                        prefix = f' {name}="'
+                        if slots is None:
+                            slots = []
+                        slots.extend(
+                            _shift(_attribute_slots(text, name, len(prefix)), len(opening))
+                        )
+                        opening = f'{opening}{prefix}{text}"'
+                    else:
+                        opening = f'{opening} {name}="{_escape(text)}"'
                 else:
                     raise TypeError(f"Unsupported HTML attribute value: {type(value).__name__}")
             if len(merged) != len(attributes):
                 _duplicate(attributes)
-            if bindings:
-                opening = _BoundString(opening, tuple(bindings))
+            if slots:
+                opening = _BoundString(opening, tuple(slots))
             definition = (tag, merged, opening, closing)
         # A missing first child means no positional children at all. Several children
         # join once with the tags around them, rather than joining and then wrapping,
@@ -641,7 +718,8 @@ class Element(_Markup):
                 else f"{opening}>{content}{closing}"
             )
         if type(opening) is _BoundString and type(html) is str:
-            html = _BoundString(html, opening._bindings)
+            # The opening tag starts the element, so its slots keep their offsets.
+            html = _BoundString(html, opening._slots)
         element = _new(type(self))
         element._tag = definition
         element._html = html
@@ -661,8 +739,6 @@ class Element(_Markup):
             if html._template is None:
                 html._template = _template(html)
             return _fill(html._template, items)
-        if "\x00" in html and _PLACEHOLDER.search(html):
-            raise ValueError(_LOST_BINDING)
         tag, _, opening, closing = self._tag
         if not closing:
             raise ValueError(f"The {tag} element cannot have children")

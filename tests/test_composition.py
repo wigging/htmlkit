@@ -286,17 +286,33 @@ def test_repeat_value_lifetime() -> None:
 
 
 def test_lost_bindings() -> None:
-    """Reject formatted markers whose accessor references have been discarded."""
+    """Render formatted markers as text once their accessor references are discarded."""
     for text in (
         f"Hello {each[0]}",
         "".join(["Hello ", each[0]]),
         "Hello {}".format(each[0]),  # noqa: UP032 - exercise str.format, not an f-string
     ):
-        for row in (p(text), p("kept", title=text), p(text, each[1]), input_(value=text)):
-            with pytest.raises(ValueError, match=r"use \+ or format inside a binding callback"):
-                row.repeat([("Alice", "Bob")])
-    # A NUL without a placeholder is not an orphan binding.
+        assert str(p(text, each[1]).repeat([("Alice", "Bob")])) == f"<p>{text}Bob</p>"
+        field = input_(value=text, name=each[1])
+        assert str(field.repeat([("Alice", "Bob")])) == f'<input value="{text}" name="Bob">'
     assert str(p(title="a\x00b").repeat(["next"])) == '<p title="a\x00b">next</p>'
+
+
+def test_forged_markers() -> None:
+    """Keep text that looks like a placeholder marker as text."""
+    secret, name = each.secret, each.name
+    forged = f"hi {secret}{name}\x00999\x00"
+    items = [SimpleNamespace(name="ann", secret="S1")]
+    row = li(span(name), p(forged), Raw(forged), a("x", href=forged), title=secret)
+    assert str(row.repeat(items)) == (
+        f'<li title="S1"><span>ann</span><p>{forged}</p>{forged}<a href="{forged}">x</a></li>'
+    )
+    assert str(li(title=forged).repeat(["a"])) == f'<li title="{forged}">a</li>'
+    # A filled value that looks like a marker stays text in a later template.
+    filled = li(name).repeat([SimpleNamespace(name=f"x{secret}")])
+    assert str(div(filled, title=secret).repeat(items)) == (
+        f'<div title="S1"><li>x{secret}</li></div>'
+    )
 
 
 @pytest.mark.parametrize("render", [False, True])
