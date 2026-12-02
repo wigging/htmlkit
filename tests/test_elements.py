@@ -225,3 +225,22 @@ def test_leading_newline():
     assert str(field.repeat(rows)) == (
         '<textarea name="a">\n\nlead</textarea><textarea name="b">\nplain</textarea>'
     )
+
+
+def test_leading_carriage_return():
+    """Guard a leading carriage return, which HTML parsers read as a newline."""
+    assert str(pre("\rx")) == "<pre>\n\rx</pre>"
+    assert str(pre("\r\nx")) == "<pre>\n\r\nx</pre>"
+    assert str(textarea("\r\nx", name="b")) == '<textarea name="b">\n\r\nx</textarea>'
+    assert str(pre(["\ra", "b"])) == "<pre>\n\rab</pre>"
+    assert str(pre(Fragment("\r\nf"), span("s"))) == "<pre>\n\r\nf<span>s</span></pre>"
+    assert str(pre("x\r")) == "<pre>x\r</pre>"
+    assert str(div("\rx")) == "<div>\rx</div>"
+    assert str(textarea.repeat(["\r\none", "two"])) == (
+        "<textarea>\n\r\none</textarea><textarea>two</textarea>"
+    )
+    field = textarea(each.bio, name=each.name)
+    rows = [SimpleNamespace(bio="\r\nlead", name="a")]
+    assert str(field.repeat(rows)) == '<textarea name="a">\n\r\nlead</textarea>'
+    # Static content after a bound attribute is guarded as well.
+    assert str(pre("\rx", id=each.name).repeat(rows)) == '<pre id="a">\n\rx</pre>'

@@ -46,8 +46,10 @@ _VOID_TAGS = frozenset(
         "wbr",
     }
 )
-# HTML parsers drop one newline right after these opening tags.
+# HTML parsers drop one newline right after these opening tags. They read a carriage
+# return as a newline too, whether or not a line feed follows it.
 _NEWLINE_TAGS = frozenset({"listing", "pre", "textarea"})
+_NEWLINES = ("\n", "\r")
 _new = object.__new__
 
 # Keyword argument names are almost always literals, so map each one seen to its
@@ -185,13 +187,14 @@ def _keep_newline(html: str, at: int) -> str:
     """Insert a newline at ``at`` when the content there starts with one.
 
     Parsers drop one newline at the start of ``pre`` and ``textarea`` content, so a
-    leading newline needs another in front of it. A placeholder at ``at`` may fill
-    in a newline later, so it always gets one; parsers drop it if it is not needed.
+    leading newline or carriage return needs a newline in front of it. A placeholder
+    at ``at`` may fill one in later, so it always gets one; parsers drop it if it is
+    not needed.
     """
     if type(html) is not _BoundString:
-        return f"{html[:at]}\n{html[at:]}" if html.startswith("\n", at) else html
+        return f"{html[:at]}\n{html[at:]}" if html.startswith(_NEWLINES, at) else html
     slots = html._slots
-    if not html.startswith("\n", at) and not any(slot[0] == at for slot in slots):
+    if not html.startswith(_NEWLINES, at) and not any(slot[0] == at for slot in slots):
         return html
     return _BoundString(
         f"{html[:at]}\n{html[at:]}",
@@ -625,7 +628,7 @@ class Element(_Markup):
         if not attributes and not children and closing and type(opening) is str:
             if type(first) is str:
                 content = _escape(first)
-                if tag in _NEWLINE_TAGS and content.startswith("\n"):
+                if tag in _NEWLINE_TAGS and content.startswith(_NEWLINES):
                     content = "\n" + content
                 element = _new(type(self))
                 element._tag = definition
