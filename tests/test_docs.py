@@ -49,7 +49,7 @@ def test_build_docs(tmp_path: Path) -> None:
             "og:site_name": "htmlkit",
             "og:type": "website",
             "og:url": url,
-            "og:image": "https://gavinw.me/htmlkit/static/opengraph.jpg",
+            "og:image": "https://gavinw.me/htmlkit/static/opengraph2400x1260.jpg",
         }.items():
             assert any(
                 f'property="{prop}"' in tag and f'content="{value}"' in tag for tag in tags
