@@ -9,9 +9,12 @@ from htmlkit import (
     a,
     aside,
     body,
+    button,
+    dialog,
     div,
     footer,
     h4,
+    h5,
     head,
     html,
     i,
@@ -25,15 +28,8 @@ from htmlkit import (
 )
 
 
-def base_template(content: Fragment, current_page: str) -> Element:
-    """Build a documentation page with its current sidebar link marked."""
-    site_url = "https://gavinw.me/htmlkit/"
-    page_url = site_url if current_page == "index.html" else site_url + current_page
-    page_title = "htmlkit: Build HTML pages in Python without templates"
-    description = (
-        "Write HTML in Python instead of Jinja templates. Use htmlkit for everything "
-        "from a static page to a full web app."
-    )
+def navigation(current_page: str) -> Element:
+    """Build the sidebar navigation with its current page link marked."""
     page_links = [
         a(
             label,
@@ -52,6 +48,75 @@ def base_template(content: Fragment, current_page: str) -> Element:
             ("Benchmarks", "benchmarks.html"),
         )
     ]
+    return aside(
+        div(
+            h4(
+                img(
+                    src="https://raw.githubusercontent.com/wigging/htmlkit/main/assets/icon.webp",
+                    alt="htmlkit icon",
+                    width=400,
+                    height=400,
+                    style="width: auto; height: 1.2em",
+                ),
+                "htmlkit",
+                class_="d-flex align-items-center gap-3 mb-0",
+            ),
+            button(
+                i(class_="bi bi-list fs-xl", aria_hidden="true"),
+                type="button",
+                class_="btn-icon navbar-toggler md:d-none",
+                data_bs_toggle="drawer",
+                data_bs_target="#sidebar",
+                aria_controls="sidebar",
+                aria_label="Open navigation",
+            ),
+            class_=(
+                "d-flex align-items-center justify-content-between ps-4 pb-4 mb-2 border-bottom"
+            ),
+        ),
+        dialog(
+            div(
+                h5("htmlkit", class_="drawer-title", id="sidebar-label"),
+                button(
+                    type="button",
+                    class_="btn-close",
+                    data_bs_dismiss="drawer",
+                    aria_label="Close",
+                ),
+                class_="drawer-header",
+            ),
+            div(
+                nav(
+                    *page_links,
+                    a(
+                        i(class_="bi bi-github"),
+                        "GitHub",
+                        href="https://github.com/wigging/htmlkit",
+                        class_="nav-link justify-content-start text-wrap",
+                    ),
+                    class_="nav flex-column w-100",
+                    aria_label="Navigation",
+                ),
+                class_="drawer-body",
+            ),
+            id="sidebar",
+            class_="md:drawer drawer-start",
+            tabindex="-1",
+            aria_labelledby="sidebar-label",
+        ),
+        class_="col-12 md:col-3 md:sticky-top align-self-start",
+    )
+
+
+def base_template(content: Fragment, current_page: str) -> Element:
+    """Build a documentation page around the sidebar navigation and content."""
+    site_url = "https://gavinw.me/htmlkit/"
+    page_url = site_url if current_page == "index.html" else site_url + current_page
+    page_title = "htmlkit: Build HTML pages in Python without templates"
+    description = (
+        "Write HTML in Python instead of Jinja templates. Use htmlkit for everything "
+        "from a static page to a full web app."
+    )
     page = html(
         head(
             meta(charset="utf-8"),
@@ -104,31 +169,7 @@ def base_template(content: Fragment, current_page: str) -> Element:
         body(
             div(
                 div(
-                    aside(
-                        h4(
-                            img(
-                                src="https://raw.githubusercontent.com/wigging/htmlkit/main/assets/icon.webp",
-                                alt="htmlkit icon",
-                                width=400,
-                                height=400,
-                                style="width: auto; height: 1.2em",
-                            ),
-                            "htmlkit",
-                            class_="d-flex align-items-center gap-3 ps-4 pb-4 border-bottom",
-                        ),
-                        nav(
-                            *page_links,
-                            a(
-                                i(class_="bi bi-github"),
-                                "GitHub",
-                                href="https://github.com/wigging/htmlkit",
-                                class_="nav-link justify-content-start text-wrap",
-                            ),
-                            class_="nav flex-column",
-                            aria_label="Navigation",
-                        ),
-                        class_="col-12 md:col-3 md:sticky-top align-self-start",
-                    ),
+                    navigation(current_page),
                     main(
                         content,
                         footer(
@@ -142,6 +183,12 @@ def base_template(content: Fragment, current_page: str) -> Element:
                 class_="container py-7",
             ),
             script(Raw("hljs.highlightAll();")),
+            script(
+                type="module",
+                src="https://cdn.jsdelivr.net/npm/bootstrap@6.0.0-alpha.1/dist/js/bootstrap.bundle.min.js",
+                integrity="sha384-1a/pXj49ZQ1aHEmrJ+gMw1otqoVsYwlEnlD8mIfY2TV03r20Y0CN7uqx1tQogjPL",
+                crossorigin="anonymous",
+            ),
         ),
         lang="en",
     )

@@ -3,6 +3,10 @@ aside .nav-link[aria-current="page"] {
   font-weight: var(--bs-font-weight-bold);
 }
 
+#sidebar {
+  --bs-drawer-width: 18rem;
+}
+
 main {
   --bs-link-decoration: underline dotted 1px color-mix(in srgb, currentColor 75%, transparent);
 }
