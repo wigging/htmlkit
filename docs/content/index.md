@@ -28,7 +28,7 @@ The output, formatted here for readability, is:
     <title>Hello from Python</title>
   </head>
   <body>
-    <h1 id="banner" style="font-style: italic">Hello from Python</h1>
+    <h1 id="banner" style="font-style: italic;">Hello from Python</h1>
     <p class="intro">Write HTML in Python with htmlkit.</p>
   </body>
 </html>
