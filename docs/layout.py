@@ -66,10 +66,10 @@ def base_template(content: Fragment, current_page: str) -> Element:
             meta(name="twitter:card", content="summary_large_image"),
             meta(property="og:type", content="website"),
             meta(property="og:url", content=page_url),
-            meta(property="og:image", content=f"{site_url}static/opengraph.jpg"),
+            meta(property="og:image", content=f"{site_url}static/opengraph2400x1260.jpg"),
             meta(property="og:image:type", content="image/jpeg"),
-            meta(property="og:image:width", content=1200),
-            meta(property="og:image:height", content=630),
+            meta(property="og:image:width", content=2400),
+            meta(property="og:image:height", content=1260),
             meta(
                 property="og:image:alt",
                 content="htmlkit: Write HTML in Python. Neon cyan and magenta angle brackets.",
