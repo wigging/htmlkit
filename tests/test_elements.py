@@ -1,11 +1,26 @@
 """Check element construction, attributes, void rules, reuse, and object semantics."""
 
 from copy import copy, deepcopy
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 
 import pytest
 
-from htmlkit import Child, Element, Fragment, Raw, body, link, meta, p
+from htmlkit import (
+    Child,
+    Element,
+    Fragment,
+    Raw,
+    body,
+    code,
+    div,
+    each,
+    link,
+    meta,
+    p,
+    pre,
+    span,
+    textarea,
+)
 
 
 def test_public_construction() -> None:
@@ -190,3 +205,23 @@ def test_equality():
     assert p("A") != "<p>A</p>"
     assert len({p("A"), p("A"), Fragment(p("A")), Raw("<p>A</p>")}) == 3
     assert repr(p("A & B")) == "Element('<p>A &amp; B</p>')"
+
+
+def test_leading_newline():
+    """Double a leading newline in pre and textarea, which HTML parsers drop."""
+    assert str(textarea("\nx", name="b")) == '<textarea name="b">\n\nx</textarea>'
+    assert str(pre(["\na", "b"])) == "<pre>\n\nab</pre>"
+    assert str(pre(Fragment("\nf"), span("s"))) == "<pre>\n\nf<span>s</span></pre>"
+    assert str(textarea("x")) == "<textarea>x</textarea>"
+    assert str(textarea()) == str(textarea("")) == "<textarea></textarea>"
+    assert str(div("\nx")) == "<div>\nx</div>"
+    assert str(pre(code("\nc"))) == "<pre><code>\nc</code></pre>"
+    assert str(textarea.repeat(["\none", "two"])) == (
+        "<textarea>\n\none</textarea><textarea>two</textarea>"
+    )
+    # A placeholder may fill in a newline, so a template always guards its content.
+    field = textarea(each.bio, name=each.name)
+    rows = [SimpleNamespace(bio="\nlead", name="a"), SimpleNamespace(bio="plain", name="b")]
+    assert str(field.repeat(rows)) == (
+        '<textarea name="a">\n\nlead</textarea><textarea name="b">\nplain</textarea>'
+    )

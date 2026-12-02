@@ -16,7 +16,7 @@ str(p("Note", class_="note", data_id=7))
 
 Attributes are keywords, not positional mappings. A trailing underscore is stripped, then internal underscores become hyphens: `class_` becomes `class`, `for_` becomes `for`, `data_id` becomes `data-id`, and `http_equiv` becomes `http-equiv`. Attribute names become lowercase, so `ID` and `id` refer to the same attribute. `True` adds a bare attribute; `False` and `None` omit it. Supplying two keywords that normalize to the same attribute name raises `TypeError`. String, integer, and floating-point attribute values are supported; numbers use Python's `str()` representation, for example `step=0.01` becomes `step="0.01"`. Tag names, attribute names, and executable attribute values must be trusted: escaping is not sanitization.
 
-Render with `str(element)` or `print(element)`. The `html` element adds the HTML5 doctype. Calling an existing element creates a new one, merging attributes and replacing children.
+Render with `str(element)` or `print(element)`. The `html` element adds the HTML5 doctype. HTML parsers drop one newline at the start of `pre` and `textarea` content, so htmlkit adds another when the content starts with a newline, or with a placeholder that might fill one in. Calling an existing element creates a new one, merging attributes and replacing children.
 
 To write attributes before content, as they appear in HTML, set the attributes first and then call the element with its children:
 

@@ -46,6 +46,8 @@ _VOID_TAGS = frozenset(
         "wbr",
     }
 )
+# HTML parsers drop one newline right after these opening tags.
+_NEWLINE_TAGS = frozenset({"listing", "pre", "textarea"})
 _new = object.__new__
 
 # Keyword argument names are almost always literals, so map each one seen to its
@@ -177,6 +179,27 @@ def _join(parts: list[str], separator: str = "") -> str:
                 slots.extend(_shift(owned, offset))
         offset += len(part) + step
     return _BoundString(html, tuple(slots)) if slots else html
+
+
+def _keep_newline(html: str, at: int) -> str:
+    """Insert a newline at ``at`` when the content there starts with one.
+
+    Parsers drop one newline at the start of ``pre`` and ``textarea`` content, so a
+    leading newline needs another in front of it. A placeholder at ``at`` may fill
+    in a newline later, so it always gets one; parsers drop it if it is not needed.
+    """
+    if type(html) is not _BoundString:
+        return f"{html[:at]}\n{html[at:]}" if html.startswith("\n", at) else html
+    slots = html._slots
+    if not html.startswith("\n", at) and not any(slot[0] == at for slot in slots):
+        return html
+    return _BoundString(
+        f"{html[:at]}\n{html[at:]}",
+        tuple(
+            (start + 1, end + 1, b, n) if start >= at else (start, end, b, n)
+            for start, end, b, n in slots
+        ),
+    )
 
 
 def _placeholder(binding: _Binding) -> _BoundString:
@@ -601,9 +624,12 @@ class Element(_Markup):
         tag, base, opening, closing = definition
         if not attributes and not children and closing and type(opening) is str:
             if type(first) is str:
+                content = _escape(first)
+                if tag in _NEWLINE_TAGS and content.startswith("\n"):
+                    content = "\n" + content
                 element = _new(type(self))
                 element._tag = definition
-                element._html = f"{opening}>{_escape(first)}{closing}"
+                element._html = f"{opening}>{content}{closing}"
                 element._count = 0
                 return element
             if type(first) is Element:
@@ -720,6 +746,8 @@ class Element(_Markup):
         if type(opening) is _BoundString and type(html) is str:
             # The opening tag starts the element, so its slots keep their offsets.
             html = _BoundString(html, opening._slots)
+        if tag in _NEWLINE_TAGS and first is not _MISSING:
+            html = _keep_newline(html, len(opening) + 1)
         element = _new(type(self))
         element._tag = definition
         element._html = html
@@ -755,6 +783,8 @@ class Element(_Markup):
                 contents.append(content)
         if not contents:
             return Fragment._from_rendered("")
+        if tag in _NEWLINE_TAGS:
+            contents = [_keep_newline(content, 0) for content in contents]
         # Fold the outer tags into the first and last items so one join writes the result.
         contents[0] = f"{opening}>" + contents[0]
         contents[-1] = contents[-1] + closing
