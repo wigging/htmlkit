@@ -81,3 +81,30 @@ load = button(
 ```
 
 Use kebab-case event names (`before-request`, not `beforeRequest`), because HTML attribute names are lowercase. Handler scripts must be trusted application code; escaping does not make user-supplied JavaScript safe.
+
+## hyperscript and Alpine.js
+
+Libraries often paired with htmx use attribute names that htmlkit also accepts. A lone underscore is kept as written for the [hyperscript](https://hyperscript.org/) `_` attribute, and [Alpine.js](https://alpinejs.dev/) names such as `x_data` and `x_show` follow the normal rules. Use dictionary unpacking for the Alpine.js `@` shorthand, as with colons above:
+
+```python
+from htmlkit import button, div, p
+
+toggle = button("Toggle", _="on click toggle .open on #menu")
+
+panel = div(
+    button("Toggle", **{"@click": "open = !open"}),
+    p("Details", x_show="open"),
+    x_data="{ open: false }",
+)
+```
+
+This renders, formatted here for readability:
+
+```html
+<button _="on click toggle .open on #menu">Toggle</button>
+
+<div x-data="{ open: false }">
+  <button @click="open = !open">Toggle</button>
+  <p x-show="open">Details</p>
+</div>
+```

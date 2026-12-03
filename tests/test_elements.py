@@ -11,9 +11,11 @@ from htmlkit import (
     Fragment,
     Raw,
     body,
+    button,
     code,
     div,
     each,
+    li,
     link,
     meta,
     p,
@@ -138,6 +140,34 @@ def test_generated_attribute_names():
     assert str(p(data_key_1499="again")) == '<p data-key-1499="again"></p>'
     with pytest.raises(ValueError, match="Invalid HTML attribute name"):
         p(**{"data_key_1500 onclick": "x"})
+
+
+def test_special_attribute_names() -> None:
+    """Accept a leading at sign and keep a lone underscore as written."""
+    assert str(button("Go", **{"@click.shift": "go()"})) == (
+        '<button @click.shift="go()">Go</button>'
+    )
+    toggle = div(_="on click toggle .open")
+    assert str(toggle) == '<div _="on click toggle .open"></div>'
+    assert str(toggle("Menu", _=None)) == "<div>Menu</div>"
+    for name in ("a@b", "__", "@click onclick"):
+        with pytest.raises(ValueError, match="Invalid HTML attribute name"):
+            p(**{name: "x"})
+
+
+def test_boolean_children() -> None:
+    """Render nothing for boolean children in every position."""
+    error = ""
+    assert str(p(False)) == str(p(True)) == "<p></p>"
+    assert str(p("a", False, [True, "b"], error and span(error))) == "<p>ab</p>"
+    assert str(div(True and span("shown"), class_="note")) == (
+        '<div class="note"><span>shown</span></div>'
+    )
+    assert str(Fragment(False, 0, True, 1)) == "01"
+    assert str(li.repeat([False, "x"])) == "<li></li><li>x</li>"
+    assert str(li(each).repeat([True, 0])) == "<li></li><li>0</li>"
+    with pytest.raises(ValueError, match="cannot have children"):
+        meta(False)
 
 
 def test_positional_attributes() -> None:

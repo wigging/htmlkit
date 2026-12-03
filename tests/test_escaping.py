@@ -5,7 +5,7 @@ from copy import copy, deepcopy
 import pytest
 from markupsafe import Markup
 
-from htmlkit import Fragment, Raw, each, li, p, script, ul
+from htmlkit import Fragment, Raw, comment, each, li, p, script, ul
 
 
 def test_escaping():
@@ -62,3 +62,18 @@ def test_raw():
         assert str(cloned) == "<br>"
     with pytest.raises(TypeError):
         Raw(p("not a string"))  # ty: ignore[invalid-argument-type]
+
+
+def test_comment():
+    """Render unescaped comment text that cannot end the comment early."""
+    note = comment("A < B & C")
+    assert isinstance(note, Fragment)
+    assert str(note) == "<!-- A < B & C -->"
+    assert str(p(note, "<text>")) == "<p><!-- A < B & C -->&lt;text&gt;</p>"
+    assert str(comment("x --> <script>alert(1)</script>")) == (
+        "<!-- x > <script>alert(1)</script> -->"
+    )
+    assert str(comment("--!> --- ----")) == "<!-- !> -  -->"
+    assert str(comment("")) == "<!--  -->"
+    with pytest.raises(TypeError, match="Comment text must be a string"):
+        comment(p("not a string"))  # ty: ignore[invalid-argument-type]

@@ -213,7 +213,7 @@ def test_repeat_integers() -> None:
 
     assert str(p(each).repeat([0, -12, 10**30, True, False, _TextInt(1), _HtmlInt(3)])) == (
         "<p>0</p><p>-12</p><p>1000000000000000000000000000000</p>"
-        "<p>True</p><p>False</p><p>&lt;one &amp; two&gt;</p><p><b>three</b></p>"
+        "<p></p><p></p><p>&lt;one &amp; two&gt;</p><p><b>three</b></p>"
     )
 
 

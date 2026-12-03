@@ -26,7 +26,7 @@ class SupportsHtml(Protocol):
 type Child = str | int | SupportsHtml | None | list[Child] | tuple[Child, ...]
 type Attribute = str | int | float | bool | None
 
-_ATTRIBUTE_NAME = re.compile(r"[A-Za-z_:][A-Za-z0-9_.:-]*")
+_ATTRIBUTE_NAME = re.compile(r"[A-Za-z_:@][A-Za-z0-9_.:-]*")
 _TAG_NAME = re.compile(r"[a-z][a-z0-9-]*")
 _VOID_TAGS = frozenset(
     {
@@ -68,7 +68,8 @@ _MISSING = _Missing.CHILD
 
 def _attribute_name(keyword: str) -> str:
     """Normalize a keyword into an attribute name, validating and caching it."""
-    name = keyword.removesuffix("_").replace("_", "-")
+    # A lone underscore is the hyperscript attribute, so it is kept as written.
+    name = keyword if keyword == "_" else keyword.removesuffix("_").replace("_", "-")
     if not _ATTRIBUTE_NAME.fullmatch(name):
         raise ValueError(f"Invalid HTML attribute name: {name!r}")
     name = name.lower()
@@ -427,6 +428,9 @@ def _render_child(child: object) -> str:
         return ""
     if type(child) is int:
         return str(child)
+    if child is False or child is True:
+        # Render nothing, so ``condition and child`` can omit a child.
+        return ""
     if isinstance(child, (list, tuple)):
         parts, bound = _render_all(child)
         return _join(parts) if bound else "".join(parts)
@@ -517,6 +521,16 @@ class Fragment(_Markup):
     def __reduce__(self) -> tuple[Callable[[str], Self], tuple[str]]:
         """Return reconstruction data that avoids escaping the fragment again."""
         return type(self)._from_rendered, (self._html,)
+
+
+def comment(text: str, /) -> Fragment:
+    """Return an HTML comment that is visible in the page source.
+
+    Every ``--`` is removed from the text so it cannot end the comment early.
+    """
+    if not isinstance(text, str):
+        raise TypeError("Comment text must be a string")
+    return Fragment._from_rendered(f"<!-- {text.replace('--', '')} -->")
 
 
 # A tag definition is the tuple ``(name, attributes, opening, closing)``: the validated

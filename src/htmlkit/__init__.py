@@ -1,7 +1,7 @@
 """Build HTML documents with Python objects."""
 
 from . import tags
-from .elements import Attribute, Child, Element, Fragment, Raw, SupportsHtml, bind, each
+from .elements import Attribute, Child, Element, Fragment, Raw, SupportsHtml, bind, comment, each
 from .tags import *
 
 __all__ = [
@@ -12,5 +12,6 @@ __all__ = [
     "Raw",
     "SupportsHtml",
     "bind",
+    "comment",
     "each",
 ] + tags.__all__
