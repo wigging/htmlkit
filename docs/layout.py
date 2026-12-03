@@ -100,7 +100,7 @@ def navigation(current_page: str) -> Element:
                 class_="drawer-body",
             ),
             id="sidebar",
-            class_="md:drawer drawer-start",
+            class_="md:drawer drawer-end",
             tabindex="-1",
             aria_labelledby="sidebar-label",
         ),
