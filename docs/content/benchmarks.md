@@ -1,6 +1,6 @@
 # Benchmarks
 
-These benchmarks compare htmlkit with compiled, autoescaped Jinja templates. Each script checks the rendered HTML before timing it. Times are medians per complete render, in microseconds (µs); lower is better.
+These benchmarks compare htmlkit with compiled, autoescaped Jinja templates, except the templates benchmark, which measures htmlkit alone. Each comparison script checks the rendered HTML before timing it. Times are medians per complete render, in microseconds (µs); lower is better.
 
 The results below were measured on an Apple M4 (arm64), macOS 27.2.1, with Python 3.14.3, htmlkit 26.11, Jinja 3.1.6, and MarkupSafe 3.0.4. To repeat a benchmark, run its command from the project root. Jinja is a development dependency, not an htmlkit runtime dependency.
 
@@ -43,30 +43,6 @@ uv run benchmarks/unordered_list.py
 Creates an unordered list with 1,000 list items. The original htmlkit path uses a Python list comprehension to construct fresh `li` elements and passes them to `ul`. The **htmlkit repeat** path uses `ul(li.repeat(items))`, avoiding intermediate element objects. The Jinja path uses a template for-loop over the same input strings. All three return complete HTML strings and escape dynamic text containing `&` and angle brackets. The script checks all three outputs against independently constructed expected HTML before timing.
 
 Like the simple page benchmark, this reports median time using five `timeit` repeats, with input preparation, Jinja compilation, validation, and printing excluded. Each repeat renders 1,000 lists rather than 10,000 pages to keep the larger workload practical. Results are in microseconds per complete list, not per item. There is no separate htmlkit reused path because the bare `ul` and `li` elements already serve as reusable templates; no static subtrees or attribute values need preparation.
-
-## Fragment benchmark
-
-```bash
-uv run benchmarks/fragments.py
-```
-
-Compares `Fragment(*children)`, `Fragment.from_iterable(children)`, and compiled, autoescaped Jinja templates for two workloads without a wrapping element:
-
-- A small fragment with a heading, separator text, and paragraph.
-- A fragment containing 1,000 generated paragraphs.
-
-| Renderer | Small fragment (µs) | 1,000 paragraphs (µs) |
-| :--- | ---: | ---: |
-| `Fragment` | 0.82 | 241.15 |
-| `Fragment.from_iterable` | 0.79 | 244.06 |
-| `p.repeat` | — | 68.60 |
-| Jinja | 3.02 | 248.83 |
-
-The small iterable case uses a tuple. The two large constructor cases generate fresh `p` elements: `Fragment` expands a generator into positional arguments, while `from_iterable` consumes a generator directly. Element construction, escaping, and rendering the final string are included in the timings. No rendered children are cached. Input strings and Jinja templates are prepared outside the timings. This measures complete rendering paths, not isolated fragment-wrapper overhead.
-
-The large workload also includes `p.repeat(ITEMS)`, which returns a fragment without allocating an element for each paragraph. It reuses the paragraph's opening and closing tags while still escaping every input string. The mixed-tag small workload has no equivalent single-tag `repeat()` case.
-
-Before timing, all outputs for each workload must equal independently constructed expected HTML, including escaped ampersands and angle brackets. The script reports median microseconds per complete fragment across five repeats of 10,000 small fragments or 1,000 large fragments. As with the other benchmarks, `timeit` disables garbage collection, and results depend on the machine and Python version. These are eager renders, not streaming or peak-memory measurements.
 
 ## Deep nesting benchmark
 
@@ -154,15 +130,41 @@ The **htmlkit fresh** path builds every element with keyword attributes on each 
 
 Results report the median time per page across five repeats of 1,000 pages, with input preparation, Jinja compilation, validation, and printing excluded. Every htmlkit element costs one Python call and one allocation, so pages with hundreds of small elements, such as table cells, are where a compiled template that emits static text in bulk has its largest advantage. Keyword attributes add to that: each attributed element normalizes its names through a cached lookup, renders the values, and allocates a new tag definition, which costs roughly three times as much as an element with only text. Preparing attributed elements once, as the reused path does with `td(class_="number")`, pays that cost outside the timed render. A bound template removes the per-element cost from the rows entirely: `repeat()` compiles the template's HTML into static pieces and slots for bound values the first time it is filled. Each batch copies the pieces once, then reuses the slots across rows. Each row calls its accessors, escapes the values, fills the slots, and joins the pieces, avoiding per-row format string parsing and argument expansion. The batch-local copy keeps recursive bindings from overwriting an outer row's content.
 
+## Templates benchmark
+
+```bash
+uv run benchmarks/templates.py
+```
+
+| Scenario | µs/call |
+| :--- | ---: |
+| Build template only | 10.50 |
+| Fill reused, 50 rows | 31.09 |
+| Build + fill, 50 rows | 43.43 |
+| Dynamic 10 columns | 54.56 |
+| Nested lists | 13.60 |
+
+Separates the costs of a `repeat()` template: building the element that holds the placeholders, compiling it, and filling it. The first three scenarios use the row template from the realistic page benchmark, a `tr` with six cells whose `each` placeholders appear as children, as a whole `href` attribute, and inside the text of a `class` attribute. It is filled from 50 named tuples whose names contain `&` and angle brackets.
+
+- **Build template only** constructs the row element and its placeholders without filling it. Compilation is not included, because it happens the first time the template is filled.
+- **Fill reused** fills a template built and compiled once outside the timing, as an application does with a module-level template.
+- **Build + fill** builds, compiles, and fills the template on every call, as a function that creates its template inline does.
+- **Dynamic 10 columns** builds a row from a list of ten `each[column]` placeholders with `td.repeat()`, then fills it from 50 tuples of ten strings. The template is built on every call.
+- **Nested lists** fills an `li` template from ten groups, where a callback placeholder returns `li.repeat()` over each group's five items. The template is built on every call.
+
+Filling the reused template costs about 0.6 µs per row. Building and compiling it adds about 12 µs, roughly the cost of filling 20 more rows, so a template built inline costs about 40% more than a reused one at 50 rows. Nearly all of that is building the elements; compiling the built template takes about 2 µs.
+
+Unlike the other benchmarks, this one has no Jinja comparison and does not check its output before timing. Results report the median time per call across five repeats of 2,000 calls, with input preparation and printing excluded. Every scenario except the first returns the rendered HTML as a string.
+
 ## Escaping benchmark
 
 ```bash
 uv run benchmarks/escaping.py
 ```
 
-Renders an article with a heading and 50 paragraphs, sweeping exact paragraph lengths of 16, 63, 64, 65, 256, and 600 characters. The 63/64/65 cases are kept from an earlier escaper that switched strategy at 64 characters, so the sweep still covers short, medium, and long text. Text is repeated and truncated without adding index prefixes or trimming whitespace, so the printed character count is the actual length passed to the escaper, not its UTF-8 size. Short cases include element-construction overhead; these are complete article benchmarks, not isolated escaper timings.
+Renders an article with a heading and 50 paragraphs, sweeping exact paragraph lengths of 16, 256, and 600 characters to cover short, medium, and long text. Text is repeated and truncated without adding index prefixes or trimming whitespace, so the printed character count is the actual length passed to the escaper, not its UTF-8 size. Short cases include element-construction overhead; these are complete article benchmarks, not isolated escaper timings.
 
-Six text variants cover clean ASCII, clean Unicode, prose with an occasional `&`, ASCII and non-ASCII text dense with `&`, `<`, and `>`, and text containing all five escaped characters (`&`, `<`, `>`, double quote, and apostrophe). The **htmlkit** path builds a `p` element per paragraph, **htmlkit repeat** uses `p.repeat(paragraphs)`, and **Jinja** renders a compiled, autoescaped template with a `for` loop. Each variant is checked against independently escaped expected HTML before timing.
+Three text variants cover clean ASCII, prose with an occasional `&`, and non-ASCII text dense with all five escaped characters (`&`, `<`, `>`, double quote, and apostrophe). The **htmlkit** path builds a `p` element per paragraph, **htmlkit repeat** uses `p.repeat(paragraphs)`, and **Jinja** renders a compiled, autoescaped template with a `for` loop. Each variant is checked against independently escaped expected HTML before timing.
 
 htmlkit and Jinja use the same escaping conventions, so their output is identical, including `&#34;` and `&#39;` for quotes. htmlkit calls markupsafe's C escaper directly for every string, so escaping itself costs the same single pass in both libraries and the difference comes from per-paragraph overhead: a `p` element call and allocation in htmlkit versus a loop iteration and template output in Jinja. For 600-character paragraphs containing all five specials, htmlkit and Jinja took nearly the same time, while `p.repeat` was faster. Results report UTF-8 output size in decimal KB and median time per article across five repeats of 1,000 articles, with input preparation, Jinja compilation, validation, and printing excluded.
 
@@ -171,63 +173,21 @@ htmlkit and Jinja use the same escaping conventions, so their output is identica
 | Chars/paragraph | Output (KB) | htmlkit (µs) | htmlkit repeat (µs) | Jinja (µs) |
 | ---: | ---: | ---: | ---: | ---: |
 | 16 | 1.2 | 10.52 | 2.86 | 13.42 |
-| 63 | 3.6 | 12.78 | 5.06 | 15.83 |
-| 64 | 3.6 | 12.75 | 4.95 | 15.68 |
-| 65 | 3.7 | 12.75 | 4.93 | 15.75 |
 | 256 | 13.2 | 22.83 | 14.51 | 25.75 |
 | 600 | 30.4 | 40.94 | 30.95 | 43.43 |
-
-### Unicode, no specials
-
-| Chars/paragraph | Output (KB) | htmlkit (µs) | htmlkit repeat (µs) | Jinja (µs) |
-| ---: | ---: | ---: | ---: | ---: |
-| 16 | 1.5 | 10.73 | 2.92 | 13.49 |
-| 63 | 4.8 | 12.86 | 4.95 | 15.69 |
-| 64 | 4.8 | 13.00 | 5.04 | 15.79 |
-| 65 | 4.9 | 12.96 | 5.05 | 15.88 |
-| 256 | 18.1 | 25.00 | 14.45 | 26.55 |
-| 600 | 41.8 | 43.40 | 33.86 | 44.62 |
 
 ### Prose, occasional `&`
 
 | Chars/paragraph | Output (KB) | htmlkit (µs) | htmlkit repeat (µs) | Jinja (µs) |
 | ---: | ---: | ---: | ---: | ---: |
 | 16 | 1.4 | 11.80 | 4.09 | 14.88 |
-| 63 | 3.8 | 15.75 | 7.84 | 18.69 |
-| 64 | 3.8 | 15.99 | 7.91 | 18.94 |
-| 65 | 3.9 | 15.96 | 8.05 | 19.01 |
 | 256 | 14.0 | 33.26 | 24.55 | 35.43 |
 | 600 | 32.4 | 65.92 | 55.61 | 68.77 |
-
-### ASCII with `& < >`
-
-| Chars/paragraph | Output (KB) | htmlkit (µs) | htmlkit repeat (µs) | Jinja (µs) |
-| ---: | ---: | ---: | ---: | ---: |
-| 16 | 1.6 | 12.05 | 4.19 | 15.80 |
-| 63 | 5.1 | 16.83 | 8.70 | 19.74 |
-| 64 | 5.1 | 17.24 | 8.72 | 19.60 |
-| 65 | 5.2 | 16.91 | 8.71 | 19.69 |
-| 256 | 19.4 | 36.87 | 27.64 | 38.96 |
-| 600 | 44.9 | 71.29 | 60.10 | 77.07 |
-
-### Non-ASCII with `& < >`
-
-| Chars/paragraph | Output (KB) | htmlkit (µs) | htmlkit repeat (µs) | Jinja (µs) |
-| ---: | ---: | ---: | ---: | ---: |
-| 16 | 1.7 | 12.11 | 4.21 | 14.87 |
-| 63 | 6.0 | 17.40 | 9.07 | 19.78 |
-| 64 | 6.0 | 17.81 | 9.18 | 20.08 |
-| 65 | 6.1 | 17.79 | 8.95 | 20.16 |
-| 256 | 23.1 | 39.92 | 29.17 | 42.36 |
-| 600 | 53.5 | 77.78 | 64.55 | 78.20 |
 
 ### All five specials
 
 | Chars/paragraph | Output (KB) | htmlkit (µs) | htmlkit repeat (µs) | Jinja (µs) |
 | ---: | ---: | ---: | ---: | ---: |
 | 16 | 2.6 | 12.49 | 4.44 | 15.11 |
-| 63 | 8.7 | 17.89 | 9.37 | 20.63 |
-| 64 | 8.7 | 18.27 | 9.85 | 20.84 |
-| 65 | 8.8 | 18.46 | 9.57 | 20.90 |
 | 256 | 32.8 | 40.75 | 30.54 | 44.10 |
 | 600 | 75.6 | 82.64 | 69.68 | 82.59 |

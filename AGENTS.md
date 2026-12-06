@@ -52,7 +52,6 @@ minor or less critical changes.
 
 ```bash
 uv run benchmarks/escaping.py
-uv run benchmarks/fragments.py
 uv run benchmarks/nested.py
 uv run benchmarks/realistic_page.py
 uv run benchmarks/simple_page.py

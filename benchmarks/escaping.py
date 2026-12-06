@@ -9,13 +9,10 @@ from jinja2 import Environment
 from htmlkit import article, h1, p
 
 PARAGRAPH_COUNT = 50
-PARAGRAPH_LENGTHS = (16, 63, 64, 65, 256, 600)
+PARAGRAPH_LENGTHS = (16, 256, 600)
 TEXTS = {
     "ASCII, no specials": "The quick brown fox jumps over the lazy dog. ",
-    "Unicode, no specials": "Café crème — 雪 et 雨. ",
     "Prose, occasional &": "Smith & Sons sell fish and chips on the square every Saturday. ",
-    "ASCII with & < >": "Fish & chips <are> tasty, 1 < 2 & 3 > 2. ",
-    "Non-ASCII with & < >": "Café & crème <brûlée> — 雪 & 雨. ",
     "All five specials": "&<>\"' café 雪. ",
 }
 TITLE = "Escaping & <markup>"
