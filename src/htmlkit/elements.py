@@ -686,15 +686,24 @@ class Element(_Markup):
             merged: dict[str, Attribute] = {}
             slots: list[_Slot] | None = None
             if base:
-                # Normalize the new keywords first so they override the inherited
-                # entries in place, then render the whole set from the bare tag.
+                # Normalize the new keywords first. New names follow the inherited ones,
+                # so only they are rendered onto the inherited opening tag. A name that
+                # overrides an inherited entry keeps its place, so the whole set is
+                # rendered again from the bare tag.
                 for keyword, value in attributes.items():
                     merged[names.get(keyword) or _attribute_name(keyword)] = value
                 if len(merged) != len(attributes):
                     _duplicate(attributes)
-                merged = base | merged
-                attributes = merged
-                opening = _opening(tag)
+                if base.keys().isdisjoint(merged):
+                    attributes = merged
+                    merged = base | merged
+                    if type(opening) is _BoundString:
+                        # Appending keeps the inherited placeholder offsets.
+                        slots = list(opening._slots)
+                else:
+                    merged = base | merged
+                    attributes = merged
+                    opening = _opening(tag)
             # Inherited names are already normalized. Fresh attributes are normalized
             # while growing the opening tag, avoiding a separate pass.
             for keyword, value in attributes.items():
@@ -724,7 +733,7 @@ class Element(_Markup):
                         opening = f'{opening} {name}="{_escape(text)}"'
                 else:
                     raise TypeError(f"Unsupported HTML attribute value: {type(value).__name__}")
-            if len(merged) != len(attributes):
+            if not base and len(merged) != len(attributes):
                 _duplicate(attributes)
             if slots:
                 opening = _BoundString(opening, tuple(slots))

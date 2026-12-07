@@ -361,7 +361,7 @@ def test_discarded_binding() -> None:
 
 
 def test_repeat_template_attributes() -> None:
-    """Drop, flag, or quote whole bound attributes, including on void elements."""
+    """Drop, flag, or quote whole bound attributes, including on void and prepared elements."""
     field = input_(name=each.name, disabled=each.active, value=each.id)
     assert str(field.repeat(ITEMS)) == (
         '<input name="A &amp; &lt;b&gt;" disabled value="1"><input name="雪" value="2">'
@@ -369,6 +369,12 @@ def test_repeat_template_attributes() -> None:
     assert str(td(each.id, title=each.note).repeat(ITEMS)) == (
         '<td>1</td><td title="say &#34;hi&#34;">2</td>'
     )
+    link = a(href=each.href, class_="nav")
+    for added in (link(each.name, title=each.note), link(each.name, class_="nav", title=each.note)):
+        assert str(added.repeat(ITEMS)) == (
+            '<a href="/a?x=1&amp;y=2" class="nav">A &amp; &lt;b&gt;</a>'
+            '<a href="/b" class="nav" title="say &#34;hi&#34;">雪</a>'
+        )
     row = p(title=bind(), data_note="x" + bind())
     assert str(row.repeat([None, False, True, 0, "", -1.5])) == (
         '<p data-note="x"></p><p data-note="xFalse"></p>'

@@ -200,12 +200,12 @@ uv run benchmarks/attributes.py
 
 | Variant | Attributes | Output (KB) | htmlkit (µs) | Jinja (µs) |
 | :--- | ---: | ---: | ---: | ---: |
-| No attributes | 0 | 2.6 | 23.82 | 28.68 |
-| Six attributes | 6 | 17.0 | 124.65 | 101.13 |
-| Six, three prepared | 6 | 17.0 | 127.34 | 103.55 |
-| Mixed value types | 8 | 9.4 | 154.81 | 109.79 |
-| Eight from dict | 8 | 21.8 | 149.49 | 542.96 |
-| Eight from dict, cache full | 8 | 21.8 | 308.51 | 544.31 |
+| No attributes | 0 | 2.6 | 23.76 | 28.80 |
+| Six attributes | 6 | 17.0 | 123.08 | 102.81 |
+| Six, three prepared | 6 | 17.0 | 106.77 | 103.57 |
+| Mixed value types | 8 | 9.4 | 156.29 | 110.58 |
+| Eight from dict | 8 | 21.8 | 150.02 | 539.80 |
+| Eight from dict, cache full | 8 | 21.8 | 297.63 | 539.74 |
 
 Renders 100 elements inside a `div`, varying only how their keyword attributes are passed, so the cost of attributes can be separated from the cost of elements:
 
@@ -218,7 +218,7 @@ Renders 100 elements inside a `div`, varying only how their keyword attributes a
 
 Every variant is checked against independently escaped expected HTML before timing. Results report the median time per render across five repeats of 1,000 renders, with input preparation, Jinja compilation, validation, and printing excluded.
 
-Each string attribute adds about 0.17 µs per element, which is why Jinja, writing static attribute text in bulk, is faster once elements carry several attributes. Adding attributes to a prepared element saves nothing: htmlkit normalizes the new names, merges them with the inherited ones, and renders the whole set again. A prepared element is faster only when a call adds children but no attributes, as with `td(class_="number")` in the realistic page benchmark. Unpacking a dictionary is about 3.6 times faster than Jinja's `xmlattr` filter, which validates every key on each render. Once the name cache is full, new names take twice as long, but remain faster than `xmlattr`.
+Each string attribute adds about 0.17 µs per element, which is why Jinja, writing static attribute text in bulk, is faster once elements carry several attributes. Adding attributes to a prepared element is about 13% faster than passing them all: the inherited attributes are already rendered in the prepared opening tag, so htmlkit renders only the new ones after them. A new attribute that overrides an inherited one keeps the inherited attribute's position, so that call renders the whole set again and saves nothing. Unpacking a dictionary is about 3.6 times faster than Jinja's `xmlattr` filter, which validates every key on each render. Once the name cache is full, new names take twice as long, but remain faster than `xmlattr`.
 
 ## Scaling benchmark
 
