@@ -51,9 +51,11 @@ changes have been made to the source code. Benchmarks do not need to be run for
 minor or less critical changes.
 
 ```bash
+uv run benchmarks/attributes.py
 uv run benchmarks/escaping.py
 uv run benchmarks/nested.py
 uv run benchmarks/realistic_page.py
+uv run benchmarks/scaling.py
 uv run benchmarks/simple_page.py
 uv run benchmarks/templates.py
 uv run benchmarks/unordered_list.py

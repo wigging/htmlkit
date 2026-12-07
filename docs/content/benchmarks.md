@@ -191,3 +191,87 @@ htmlkit and Jinja use the same escaping conventions, so their output is identica
 | 16 | 2.6 | 12.49 | 4.44 | 15.11 |
 | 256 | 32.8 | 40.75 | 30.54 | 44.10 |
 | 600 | 75.6 | 82.64 | 69.68 | 82.59 |
+
+## Attributes benchmark
+
+```bash
+uv run benchmarks/attributes.py
+```
+
+| Variant | Attributes | Output (KB) | htmlkit (µs) | Jinja (µs) |
+| :--- | ---: | ---: | ---: | ---: |
+| No attributes | 0 | 2.6 | 23.82 | 28.68 |
+| Six attributes | 6 | 17.0 | 124.65 | 101.13 |
+| Six, three prepared | 6 | 17.0 | 127.34 | 103.55 |
+| Mixed value types | 8 | 9.4 | 154.81 | 109.79 |
+| Eight from dict | 8 | 21.8 | 149.49 | 542.96 |
+| Eight from dict, cache full | 8 | 21.8 | 308.51 | 544.31 |
+
+Renders 100 elements inside a `div`, varying only how their keyword attributes are passed, so the cost of attributes can be separated from the cost of elements:
+
+- **No attributes** renders `a` elements with text only, as a baseline.
+- **Six attributes** passes six string attributes to each `a` element, including a URL with `&` and a title with double quotes that need escaping.
+- **Six, three prepared** produces the same output by adding `href`, `id`, and `title` to a prepared `a(class_="nav-link", rel="noopener", target="_blank")`.
+- **Mixed value types** renders `input` elements with string, integer, float, `True`, `False`, and `None` values, so boolean attributes appear or disappear and `None` omits the attribute. Jinja uses `{% if %}` blocks for the same result.
+- **Eight from dict** unpacks a dictionary of eight `data-*` attributes per element with `div(**attributes)`. Jinja uses its `xmlattr` filter, its usual way of rendering attributes from a dictionary.
+- **Eight from dict, cache full** repeats that with attribute names of the same length that are first used after 2,000 other generated names. htmlkit caches the normalized name for each keyword it sees, up to a limit that bounds memory, so these names are validated with a regular expression on every call. This models an application that generates many distinct attribute names at runtime.
+
+Every variant is checked against independently escaped expected HTML before timing. Results report the median time per render across five repeats of 1,000 renders, with input preparation, Jinja compilation, validation, and printing excluded.
+
+Each string attribute adds about 0.17 µs per element, which is why Jinja, writing static attribute text in bulk, is faster once elements carry several attributes. Adding attributes to a prepared element saves nothing: htmlkit normalizes the new names, merges them with the inherited ones, and renders the whole set again. A prepared element is faster only when a call adds children but no attributes, as with `td(class_="number")` in the realistic page benchmark. Unpacking a dictionary is about 3.6 times faster than Jinja's `xmlattr` filter, which validates every key on each render. Once the name cache is full, new names take twice as long, but remain faster than `xmlattr`.
+
+## Scaling benchmark
+
+```bash
+uv run benchmarks/scaling.py
+```
+
+### Table row time
+
+| Rows | Output (KB) | htmlkit (µs/row) | htmlkit repeat (µs/row) | Jinja (µs/row) |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 1.4 | 1.806 | 0.598 | 1.236 |
+| 100 | 14.1 | 1.774 | 0.516 | 1.026 |
+| 1,000 | 144.6 | 1.749 | 0.515 | 0.974 |
+| 10,000 | 1,485.6 | 1.812 | 0.530 | 1.015 |
+
+### Table row memory
+
+| Rows | htmlkit peak (KiB) | htmlkit repeat peak (KiB) | Jinja peak (KiB) |
+| ---: | ---: | ---: | ---: |
+| 10 | 4.1 | 3.5 | 8.3 |
+| 100 | 39.6 | 32.6 | 62.9 |
+| 1,000 | 402.2 | 331.3 | 612.5 |
+| 10,000 | 4,093.3 | 3,385.3 | 6,225.1 |
+
+### Tree shape time
+
+| Branching | Depth | Elements | Output (KB) | htmlkit (µs) | Jinja (µs) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 4,096 | 1 | 4,097 | 122.9 | 973.45 | 1,418.34 |
+| 64 | 2 | 4,161 | 123.6 | 1,052.42 | 1,582.33 |
+| 16 | 3 | 4,369 | 125.9 | 1,152.34 | 1,872.60 |
+| 8 | 4 | 4,681 | 129.3 | 1,342.28 | 2,307.97 |
+| 4 | 6 | 5,461 | 137.9 | 1,624.19 | 3,433.16 |
+| 2 | 12 | 8,191 | 167.9 | 2,898.03 | 7,307.53 |
+
+### Tree shape memory
+
+| Branching | Depth | htmlkit peak (KiB) | Jinja peak (KiB) |
+| ---: | ---: | ---: | ---: |
+| 4,096 | 1 | 724.6 | 767.2 |
+| 64 | 2 | 249.2 | 371.6 |
+| 16 | 3 | 248.0 | 373.8 |
+| 8 | 4 | 253.7 | 383.1 |
+| 4 | 6 | 270.0 | 407.9 |
+| 2 | 12 | 328.5 | 495.9 |
+
+The other benchmarks render one fixed size. This one checks how cost grows with the size and shape of a document, where a renderer that copies or retains more than it needs would show a rising cost per row or a peak memory out of proportion to the output.
+
+The **table rows** sweep renders a table of 10 to 10,000 rows, each with an integer, an escaped name, an email address, and an edit link whose URL contains `&`. The **htmlkit** path builds every row and cell element, **htmlkit repeat** fills a `tr` template prepared once, and **Jinja** renders a compiled template with a `for` loop. Each repeat renders 100,000 rows in total, as 10,000 tables of 10 rows down to 10 tables of 10,000 rows, and the table reports the median time per row.
+
+The **tree shapes** sweep renders trees of 4,096 escaped `p` leaves, from a single `div` holding all of them to a binary tree 12 levels deep. Inner nodes are `div` elements. htmlkit renders the tree with a recursive function, as an application does with components that call child components, and Jinja uses a recursive `for` loop. The table reports the median time per tree across five repeats of 20 renders.
+
+Peak memory is measured as in the deep nesting benchmark: the median of five single renders, each in a fresh `tracemalloc` session, with the final string still alive. Every case is checked against independently assembled expected HTML before timing, and inputs, Jinja compilation, and validation are excluded.
+
+All three renderers scale linearly with table length: time per row stays flat from 10 to 10,000 rows, and peak memory grows in proportion to the output, at about 2.8 times the output size for htmlkit and 4.3 times for Jinja. For trees, each element stores its rendered HTML, so a parent copies its children's HTML when it is built, and a leaf's HTML is copied once per level above it. Going from one level to twelve doubles the element count and triples htmlkit's time, while Jinja's recursive loop, which also renders each level into an intermediate string, slows down more than fivefold. The single wide level has the highest peak memory for both renderers, because all 4,096 leaves are alive in one list before their parent joins them.
