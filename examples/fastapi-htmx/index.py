@@ -5,12 +5,12 @@ from htmlkit import Element, body, button, div, h1, head, html, link, meta, p, s
 
 def index_page() -> Element:
     """Create the index page with a button and a quote container."""
-    return html(
+    page = html(
         head(
             meta(charset="utf-8"),
             meta(name="viewport", content="width=device-width, initial-scale=1"),
             title("Quotes with htmx"),
-            link(rel="stylesheet", href="/styles.css"),
+            link(rel="stylesheet", href="/static/styles.css"),
             script(
                 src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js",
                 integrity="sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg",
@@ -36,3 +36,5 @@ def index_page() -> Element:
         ),
         lang="en",
     )
+
+    return page

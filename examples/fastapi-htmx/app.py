@@ -7,17 +7,18 @@ uv run fastapi dev examples/fastapi-htmx/app.py
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from index import index_page
 from quotes import random_quote
 
 app = FastAPI()
 
-
-@app.get("/styles.css", response_class=FileResponse)
-async def stylesheet() -> FileResponse:
-    """Return the example stylesheet."""
-    return FileResponse(Path(__file__).with_name("styles.css"), media_type="text/css")
+app.mount(
+    "/static",
+    StaticFiles(directory=Path(__file__).with_name("static")),
+    name="static",
+)
 
 
 @app.get("/", response_class=HTMLResponse)
