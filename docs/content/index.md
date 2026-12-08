@@ -2,7 +2,7 @@
 
 Write HTML in Python.
 
-The htmlkit package allows developers to skip Jinja templates and use familiar Python tools like linters, formatters, and debuggers to build web apps more easily.
+The htmlkit package allows developers (and agents) to write HTML in Python without using a template language like Jinja. Web page components and layouts can be defined as plain Python variables or functions. This allows familiar Python tools like linters, formatters, and debuggers to be leveraged for efficient code development. Use htmlkit to improve the experience of generating HTML with popular web frameworks like FastAPI, Flask, Django, and Quart.
 
 ```python
 from htmlkit import body, h1, head, html, p, title
@@ -65,7 +65,7 @@ cd htmlkit
 uv run docs/build.py
 ```
 
-Each Markdown file becomes an HTML page in `docs/`, using the shared htmlkit layout defined in `layout.py`. Open `docs/index.html` in your browser to view the built documentation.
+Each Markdown file becomes an HTML page in `docs/`, using the shared htmlkit layout defined in `layout.py`. Open `docs/index.html` in your web browser to view the built documentation.
 
 ## Contributing
 

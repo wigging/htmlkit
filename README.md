@@ -64,11 +64,13 @@ uv add git+https://github.com/wigging/htmlkit
 
 Documentation is available at <https://gavinw.me/htmlkit>.
 
-The documentation is written as Markdown files in the `docs/content/` directory. The `docs/build.py` script renders them into HTML pages in `docs/` using the layout in `docs/layout.py`. Build the documentation locally with:
+The documentation is written as Markdown files in the `docs/content/` directory. The `docs/build.py` script renders the Markdown files into HTML pages in `docs/` using the layout in `docs/layout.py`. Build the documentation locally with:
 
 ```bash
 uv run docs/build.py
 ```
+
+Open `docs/index.html` in your web browser to view the built documentation.
 
 ## Contributing
 
