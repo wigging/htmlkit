@@ -1,6 +1,6 @@
 """Generate a static website with htmlkit.
 
-Uses a base template to build an index page and another page. Run with the
+Uses a base layout to build an index page and another page. Run with the
 following commands:
   cd examples/static-site
   uv run build.py
@@ -44,8 +44,8 @@ page = html(
 print(page)"""
 
 
-def base_template(content: Fragment) -> Element:
-    """Base template used by pages."""
+def base_layout(content: Fragment) -> Element:
+    """Base layout used by pages."""
     page = html(
         head(
             meta(charset="utf-8"),
@@ -88,7 +88,7 @@ def build_index() -> None:
         pre(code(CODE_SNIPPET, class_="language-python")),
     )
 
-    page = base_template(content)
+    page = base_layout(content)
 
     Path(__file__).with_name("index.html").write_text(str(page), encoding="utf-8")
 
@@ -102,7 +102,7 @@ def build_page() -> None:
         p(a("Go Back", href="index.html")),
     )
 
-    page = base_template(content)
+    page = base_layout(content)
 
     Path(__file__).with_name("page.html").write_text(str(page), encoding="utf-8")
 

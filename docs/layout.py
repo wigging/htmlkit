@@ -110,7 +110,7 @@ def navigation(current_page: str) -> Element:
     )
 
 
-def base_template(content: Fragment, current_page: str) -> Element:
+def base_layout(content: Fragment, current_page: str) -> Element:
     """Build a documentation page around the sidebar navigation and content."""
     site_url = "https://gavinw.me/htmlkit/"
     page_url = site_url if current_page == "index.html" else site_url + current_page

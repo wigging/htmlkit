@@ -35,7 +35,7 @@ def nav_link(label: str, href: str, current: str) -> Element:
     )
 
 
-def base_template(filename: str, heading: str, content: Fragment) -> Element:
+def base_layout(filename: str, heading: str, content: Fragment) -> Element:
     """Wrap the page content in the shared Bootstrap layout."""
     return html(
         head(
@@ -117,10 +117,10 @@ def build_about() -> Fragment:
 if __name__ == "__main__":
     content = build_home()
     path = Path(__file__).with_name("index.html")
-    page = base_template(path.name, "Home", content)
+    page = base_layout(path.name, "Home", content)
     path.write_text(str(page), encoding="utf-8")
 
     content = build_about()
     path = Path(__file__).with_name("about.html")
-    page = base_template(path.name, "About", content)
+    page = base_layout(path.name, "About", content)
     path.write_text(str(page), encoding="utf-8")

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from layout import base_template
+from layout import base_layout
 from markdown_it import MarkdownIt
 
 from htmlkit import Fragment, Raw
@@ -16,7 +16,7 @@ def build_docs() -> None:
     for source in sorted((docs_dir / "content").glob("*.md")):
         content = Fragment(Raw(markdown.render(source.read_text(encoding="utf-8"))))
         destination = docs_dir / source.with_suffix(".html").name
-        page = base_template(content, destination.name)
+        page = base_layout(content, destination.name)
         destination.write_text(str(page), encoding="utf-8")
 
 
