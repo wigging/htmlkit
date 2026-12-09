@@ -21,7 +21,9 @@ pre code {
   border-radius: 0.5rem;
 }
 
-p {
+p,
+ul,
+ol {
   max-width: 70ch;
 }
 
