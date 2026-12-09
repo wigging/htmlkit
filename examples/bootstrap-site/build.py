@@ -28,16 +28,15 @@ def nav_link(label: str, href: str, current: str) -> Element:
     """Mark the link when it points to the current page."""
     active = href == current
     return a(
-        label,
         href=href,
         class_="nav-link justify-content-start" + (" active" if active else ""),
         aria_current="page" if active else None,
-    )
+    )(label)
 
 
 def base_layout(filename: str, heading: str, content: Fragment) -> Element:
     """Wrap the page content in the shared Bootstrap layout."""
-    return html(
+    return html(lang="en")(
         head(
             meta(charset="utf-8"),
             meta(name="viewport", content="width=device-width, initial-scale=1"),
@@ -50,37 +49,30 @@ def base_layout(filename: str, heading: str, content: Fragment) -> Element:
             ),
         ),
         body(
-            nav(
-                div(
-                    a("htmlkit", href="index.html", class_="navbar-brand fw-semibold"),
-                    div(
-                        a("GitHub", href="https://github.com/wigging/htmlkit", class_="nav-link"),
-                        class_="nav",
+            nav(class_="navbar bg-1 border-bottom", aria_label="Primary")(
+                div(class_="container")(
+                    a(href="index.html", class_="navbar-brand fw-semibold")("htmlkit"),
+                    div(class_="nav")(
+                        a(href="https://github.com/wigging/htmlkit", class_="nav-link")("GitHub"),
                     ),
-                    class_="container",
                 ),
-                class_="navbar bg-1 border-bottom",
-                aria_label="Primary",
             ),
-            div(
-                div(
-                    aside(
-                        p("Pages", class_="fs-sm fw-semibold mb-2"),
+            div(class_="container py-6 md:py-8")(
+                div(class_="row gy-6 md:gx-8")(
+                    aside(class_="col-12 md:col-3")(
+                        p(class_="fs-sm fw-semibold mb-2")("Pages"),
                         nav(
-                            nav_link("Home", "index.html", filename),
-                            nav_link("About", "about.html", filename),
                             class_="nav md:flex-column theme-inverse card p-4 bg-1",
                             aria_label="Pages",
+                        )(
+                            nav_link("Home", "index.html", filename),
+                            nav_link("About", "about.html", filename),
                         ),
-                        class_="col-12 md:col-3",
                     ),
-                    main(h1(heading), content, class_="col-12 md:col-9"),
-                    class_="row gy-6 md:gx-8",
+                    main(class_="col-12 md:col-9")(h1(heading), content),
                 ),
-                class_="container py-6 md:py-8",
             ),
         ),
-        lang="en",
     )
 
 
@@ -88,11 +80,10 @@ def build_home() -> Fragment:
     """Return the content for the Home page."""
     return Fragment(
         p("A two-page site written in Python with htmlkit and styled with Bootstrap 6."),
-        h2("Build it locally", class_="h4 mt-6"),
+        h2(class_="h4 mt-6")("Build it locally"),
         p("Run this command from the repository root:"),
-        pre(
+        pre(class_="bg-1 border rounded p-3 text-wrap")(
             code("uv run examples/bootstrap-site/build.py"),
-            class_="bg-1 border rounded p-3 text-wrap",
         ),
     )
 
@@ -108,7 +99,7 @@ def build_about() -> Fragment:
         ),
         p(
             "Read the ",
-            a("htmlkit", href="https://gavinw.me/htmlkit/"),
+            a(href="https://gavinw.me/htmlkit/")("htmlkit"),
             " documentation to learn more.",
         ),
     )

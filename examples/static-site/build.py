@@ -46,7 +46,7 @@ print(page)"""
 
 def base_layout(content: Fragment) -> Element:
     """Base layout used by pages."""
-    page = html(
+    page = html(lang="en")(
         head(
             meta(charset="utf-8"),
             meta(name="viewport", content="width=device-width, initial-scale=1"),
@@ -64,7 +64,6 @@ def base_layout(content: Fragment) -> Element:
             main(content),
             script(Raw("hljs.highlightAll();")),
         ),
-        lang="en",
     )
 
     return page
@@ -79,13 +78,13 @@ def build_index() -> None:
             "Build HTML pages with Python objects instead of templates. "
             "Use htmlkit for static websites or HTML responses in web apps."
         ),
-        p("View ", a("htmlkit", href="https://github.com/wigging/htmlkit"), " on Github."),
-        p("Go to ", a("another page", href="page.html"), " in this example."),
+        p("View ", a(href="https://github.com/wigging/htmlkit")("htmlkit"), " on Github."),
+        p("Go to ", a(href="page.html")("another page"), " in this example."),
         h2("Installation"),
         p("Requires Python 3.14 or newer."),
-        pre(code("uv add htmlkit", class_="language-bash")),
+        pre(code(class_="language-bash")("uv add htmlkit")),
         h2("Example"),
-        pre(code(CODE_SNIPPET, class_="language-python")),
+        pre(code(class_="language-python")(CODE_SNIPPET)),
     )
 
     page = base_layout(content)
@@ -99,7 +98,7 @@ def build_page() -> None:
         h1("Another Page"),
         p("Hello from yet another page and another pargraph of content."),
         p(strong("Done!")),
-        p(a("Go Back", href="index.html")),
+        p(a(href="index.html")("Go Back")),
     )
 
     page = base_layout(content)
