@@ -38,6 +38,19 @@ The output, formatted here for readability, is:
 </html>
 ```
 
+Attributes can follow the content as keywords, or come first as they do in HTML, with the content in a second call or in square brackets. The paragraph above can be written in three ways that build the same element:
+
+```python
+# Keyword
+p("Write HTML in Python with htmlkit.", class_="intro")
+
+# Chained call
+p(class_="intro")("Write HTML in Python with htmlkit.")
+
+# Subscript
+p(class_="intro")["Write HTML in Python with htmlkit."]
+```
+
 ## Installation
 
 Requires Python 3.14 or newer.
