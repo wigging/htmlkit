@@ -32,11 +32,10 @@ def navigation(current_page: str) -> Element:
     """Build the sidebar navigation with its current page link marked."""
     page_links = [
         a(
-            label,
             href=href,
             class_="nav-link justify-content-start text-wrap",
             aria_current="page" if href == current_page else None,
-        )
+        )(label)
         for label, href in (
             ("Overview", "index.html"),
             ("Elements and content", "elements.html"),
@@ -50,9 +49,11 @@ def navigation(current_page: str) -> Element:
             ("Benchmarks", "benchmarks.html"),
         )
     ]
-    return aside(
+    return aside(class_="col-12 md:col-3 md:sticky-top align-self-start")(
         div(
-            h4(
+            class_="d-flex align-items-center justify-content-between ps-4 pb-4 mb-2 border-bottom"
+        )(
+            h4(class_="d-flex align-items-center gap-3 mb-0")(
                 img(
                     src="https://raw.githubusercontent.com/wigging/htmlkit/main/assets/icon.webp",
                     alt="htmlkit icon",
@@ -61,52 +62,41 @@ def navigation(current_page: str) -> Element:
                     style="width: auto; height: 1.2em",
                 ),
                 "htmlkit",
-                class_="d-flex align-items-center gap-3 mb-0",
             ),
             button(
-                i(class_="bi bi-list fs-xl", aria_hidden="true"),
                 type="button",
                 class_="btn-icon navbar-toggler md:d-none",
                 data_bs_toggle="drawer",
                 data_bs_target="#sidebar",
                 aria_controls="sidebar",
                 aria_label="Open navigation",
-            ),
-            class_=(
-                "d-flex align-items-center justify-content-between ps-4 pb-4 mb-2 border-bottom"
-            ),
+            )(i(class_="bi bi-list fs-xl", aria_hidden="true")),
         ),
         dialog(
-            div(
-                h5("htmlkit", class_="drawer-title", id="sidebar-label"),
+            id="sidebar",
+            class_="md:drawer drawer-end",
+            tabindex="-1",
+            aria_labelledby="sidebar-label",
+        )(
+            div(class_="drawer-header")(
+                h5(class_="drawer-title", id="sidebar-label")("htmlkit"),
                 button(
                     type="button",
                     class_="btn-close",
                     data_bs_dismiss="drawer",
                     aria_label="Close",
                 ),
-                class_="drawer-header",
             ),
-            div(
-                nav(
+            div(class_="drawer-body")(
+                nav(class_="nav flex-column w-100", aria_label="Navigation")(
                     *page_links,
                     a(
-                        i(class_="bi bi-github"),
-                        "GitHub",
                         href="https://github.com/wigging/htmlkit",
                         class_="nav-link justify-content-start text-wrap",
-                    ),
-                    class_="nav flex-column w-100",
-                    aria_label="Navigation",
+                    )(i(class_="bi bi-github"), "GitHub"),
                 ),
-                class_="drawer-body",
             ),
-            id="sidebar",
-            class_="md:drawer drawer-end",
-            tabindex="-1",
-            aria_labelledby="sidebar-label",
         ),
-        class_="col-12 md:col-3 md:sticky-top align-self-start",
     )
 
 
@@ -119,7 +109,7 @@ def base_layout(content: Fragment, current_page: str) -> Element:
         "Write HTML in Python instead of Jinja templates. Use htmlkit for everything "
         "from a static page to a full web app."
     )
-    page = html(
+    page = html(lang="en")(
         head(
             meta(charset="utf-8"),
             meta(name="viewport", content="width=device-width, initial-scale=1"),
@@ -169,20 +159,16 @@ def base_layout(content: Fragment, current_page: str) -> Element:
             ),
         ),
         body(
-            div(
-                div(
+            div(class_="container py-7")(
+                div(class_="row gy-7 md:gx-12")(
                     navigation(current_page),
-                    main(
+                    main(class_="col-12 md:col-9")(
                         content,
-                        footer(
-                            f"htmlkit v{version('htmlkit')}",
-                            class_="text-center my-12 fs-sm fg-secondary",
+                        footer(class_="text-center my-12 fs-sm fg-secondary")(
+                            f"htmlkit v{version('htmlkit')}"
                         ),
-                        class_="col-12 md:col-9",
                     ),
-                    class_="row gy-7 md:gx-12",
                 ),
-                class_="container py-7",
             ),
             script(Raw("hljs.highlightAll();")),
             script(
@@ -192,7 +178,6 @@ def base_layout(content: Fragment, current_page: str) -> Element:
                 crossorigin="anonymous",
             ),
         ),
-        lang="en",
     )
 
     return page
