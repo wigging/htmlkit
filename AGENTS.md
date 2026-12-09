@@ -57,6 +57,7 @@ uv run benchmarks/nested.py
 uv run benchmarks/realistic_page.py
 uv run benchmarks/scaling.py
 uv run benchmarks/simple_page.py
+uv run benchmarks/syntax.py
 uv run benchmarks/templates.py
 uv run benchmarks/unordered_list.py
 ```

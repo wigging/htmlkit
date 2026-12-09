@@ -1,6 +1,6 @@
 # Benchmarks
 
-These benchmarks compare htmlkit with compiled, autoescaped Jinja templates, except the templates benchmark, which measures htmlkit alone. Each comparison script checks the rendered HTML before timing it. Times are medians per complete render, in microseconds (µs); lower is better.
+These benchmarks compare htmlkit with compiled, autoescaped Jinja templates, except the templates and syntax benchmarks, which measure htmlkit alone. Each comparison script checks the rendered HTML before timing it. Times are medians per complete render, in microseconds (µs); lower is better.
 
 The results below were measured on an Apple M4 (arm64), macOS 27.2.1, with Python 3.14.3, htmlkit 26.11, Jinja 3.1.6, and MarkupSafe 3.0.4. To repeat a benchmark, run its command from the project root. Jinja is a development dependency, not an htmlkit runtime dependency.
 
@@ -219,6 +219,44 @@ Renders 100 elements inside a `div`, varying only how their keyword attributes a
 Every variant is checked against independently escaped expected HTML before timing. Results report the median time per render across five repeats of 1,000 renders, with input preparation, Jinja compilation, validation, and printing excluded.
 
 Each string attribute adds about 0.17 µs per element, which is why Jinja, writing static attribute text in bulk, is faster once elements carry several attributes. Adding attributes to a prepared element is about 13% faster than passing them all: the inherited attributes are already rendered in the prepared opening tag, so htmlkit renders only the new ones after them. A new attribute that overrides an inherited one keeps the inherited attribute's position, so that call renders the whole set again and saves nothing. Unpacking a dictionary is about 3.6 times faster than Jinja's `xmlattr` filter, which validates every key on each render. Once the name cache is full, new names take twice as long, but remain faster than `xmlattr`.
+
+## Syntax benchmark
+
+```bash
+uv run benchmarks/syntax.py
+```
+
+| Variant | Keywords (µs) | Chained call (µs) | Subscript (µs) |
+| :--- | ---: | ---: | ---: |
+| Text, two attributes | 59.60 | 75.82 | 76.72 |
+| Three elements, two attributes | 73.53 | 89.54 | 93.94 |
+| Text, no attributes | 24.12 | 41.60 | 24.90 |
+
+Renders 100 elements inside a `div`, varying only the syntax used to pass each element's children, to compare the three forms described in [updating an element](elements.html).
+
+**Keywords** passes the children first and the attributes as keywords:
+
+```python
+p("Hello there", class_="intro", id=id_)
+```
+
+**Chained call** sets the attributes first and passes the children in a second call:
+
+```python
+p(class_="intro", id=id_)("Hello there")
+```
+
+**Subscript** sets the attributes first and passes the children in square brackets:
+
+```python
+p(class_="intro", id=id_)["Hello there"]
+```
+
+The first variant gives each `p` element a text child that needs escaping, a static class, and a different `id`. The second gives each `div` three prepared `span` children with the same two attributes, so only the passing of several children is timed. The third drops the attributes and compares `p(text)`, `p()(text)`, and `p[text]`.
+
+Every form is checked against independently escaped expected HTML before timing. Results report the median time per render across five repeats of 1,000 renders, with input and child preparation, validation, and printing excluded. Jinja is not measured, because the three forms differ only in htmlkit.
+
+Writing attributes first costs about 0.16 µs more per element with either a second call or square brackets, because the first call builds an element with no children before the second step adds them. Square brackets take about as long as a second call for one child and about 5% longer for three, which arrive as a tuple that is unpacked into a call. Without attributes, square brackets on a bare tag cost about the same as a call, and the empty call in `p()(text)` adds a similar 0.17 µs. Preparing the attributes once and reusing the element, as in the attributes benchmark, avoids the extra cost in both forms.
 
 ## Scaling benchmark
 
