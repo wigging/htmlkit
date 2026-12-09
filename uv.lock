@@ -364,7 +364,7 @@ wheels = [
 
 [[package]]
 name = "htmlkit"
-version = "26.11.1"
+version = "26.12"
 source = { editable = "." }
 dependencies = [
     { name = "markupsafe" },
