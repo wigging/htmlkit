@@ -131,6 +131,40 @@ def test_attribute_case(name: str, normalized: str) -> None:
     assert str(base) == expected
 
 
+def test_child_syntax() -> None:
+    """Render the same HTML from keywords, a chained call, and a subscript."""
+    expected = '<p class="intro" id="main">Hello &amp; welcome</p>'
+    assert str(p("Hello & welcome", class_="intro", id="main")) == expected
+    assert str(p(class_="intro", id="main")("Hello & welcome")) == expected
+    assert str(p(class_="intro", id="main")["Hello & welcome"]) == expected
+
+
+def test_subscript() -> None:
+    """Replace children through a subscript, keeping attributes and the original."""
+    card = div("Old", class_="card")
+    assert str(card[p("First"), "<&>", 2]) == '<div class="card"><p>First</p>&lt;&amp;&gt;2</div>'
+    assert str(card[(p("First"), None), ("x", True)]) == '<div class="card"><p>First</p>x</div>'
+    assert str(card[()]) == '<div class="card"></div>'
+    assert str(card) == '<div class="card">Old</div>'
+    assert str(div[div[div["deep"]]]) == "<div><div><div>deep</div></div></div>"
+    assert str(pre["\ncode"]) == "<pre>\n\ncode</pre>"
+    assert str(li(class_="item")[each.name].repeat([SimpleNamespace(name="<a>")])) == (
+        '<li class="item">&lt;a&gt;</li>'
+    )
+    with pytest.raises(ValueError, match="The meta element cannot have children"):
+        meta(charset="utf-8")["text"]
+    with pytest.raises(TypeError, match="Unsupported HTML child: float"):
+        p[1.5]  # ty: ignore[invalid-argument-type]
+
+
+def test_not_iterable() -> None:
+    """Reject iteration and membership tests instead of looping over subscripts."""
+    with pytest.raises(TypeError, match="not iterable"):
+        iter(p("text"))
+    with pytest.raises(TypeError):
+        "text" in p("text")  # noqa: B015  # ty: ignore[unsupported-operator]
+
+
 def test_generated_attribute_names():
     """Render many distinct runtime attribute names, beyond any internal name cache."""
     names = {f"data_key_{index}": index for index in range(1500)}

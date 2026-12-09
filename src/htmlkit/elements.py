@@ -780,6 +780,20 @@ class Element(_Markup):
         element._count = 0
         return element
 
+    def __getitem__(self, children: Child, /) -> Self:
+        """Replace children, as in ``p(class_="intro")["Hello"]``.
+
+        Several children separated by commas arrive as one tuple, which is
+        unpacked so they render as they would in a call.
+        """
+        if isinstance(children, tuple):
+            return self.__call__(*children)
+        return self.__call__(children)
+
+    # Defining __getitem__ alone would make an element iterable through the legacy
+    # sequence protocol, and that loop would never end.
+    __iter__ = None
+
     def repeat(self, items: Iterable[object], /) -> Fragment:
         """Render one element per item.
 

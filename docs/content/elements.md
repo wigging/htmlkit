@@ -75,21 +75,25 @@ str(note)
 # '<p class="note" id="status">Saved</p>'
 ```
 
-To write attributes before content, as they appear in HTML, set the attributes first and then call the element with its children:
+To write attributes before content, as they appear in HTML, set the attributes first and then pass the children in a second call or in square brackets. All three forms below build the same element:
 
 ```python
 from htmlkit import div, p
 
-ex1 = p(class_="card my-12")("hello there!")
-str(ex1)
-# '<p class="card my-12">hello there!</p>'
+str(p("Hello & welcome", class_="intro", id="main"))
+# '<p class="intro" id="main">Hello &amp; welcome</p>'
 
-ex2 = div(class_="card")(p("First"), p("Second"))
-str(ex2)
+str(p(class_="intro", id="main")("Hello & welcome"))
+# '<p class="intro" id="main">Hello &amp; welcome</p>'
+
+str(p(class_="intro", id="main")["Hello & welcome"])
+# '<p class="intro" id="main">Hello &amp; welcome</p>'
+
+str(div(class_="card")[p("First"), p("Second")])
 # '<div class="card"><p>First</p><p>Second</p></div>'
 ```
 
-Chaining makes one extra call, so it is slightly slower than passing attributes after the children. To reuse the same attributes, build the element once and call it for each child; its attributes render only once, which is faster than either form:
+Square brackets take children only and replace the existing ones, as a call does. Either form takes one extra step, so it is slightly slower than passing attributes after the children, as measured in the [syntax benchmark](benchmarks.html). To reuse the same attributes, build the element once and call it for each child; its attributes render only once, which is faster than either form:
 
 ```python
 card = p(class_="card my-12")
