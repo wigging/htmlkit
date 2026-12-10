@@ -1,5 +1,6 @@
 """Check element construction, attributes, void rules, reuse, and object semantics."""
 
+import pickle
 from copy import copy, deepcopy
 from types import MappingProxyType, SimpleNamespace
 
@@ -226,6 +227,43 @@ def test_reuse():
     assert str(base("Next & <last>")) == '<p class="note">Next &amp; &lt;last&gt;</p>'
     assert str(base()) == '<p class="note"></p>'
     assert str(p) == "<p></p>"
+
+
+def test_empty_call() -> None:
+    """Drop children with an empty call, leaving elements without children unchanged."""
+    assert str(p()) == "<p></p>"
+    assert str(p()("Hi")) == "<p>Hi</p>"
+    assert str(p("Hi")()) == "<p></p>"
+    assert str(div(div(p("Hi")))()) == "<div></div>"
+    assert str(meta(charset="utf-8")()) == '<meta charset="utf-8">'
+    assert str(pre(class_="code")()("\nHi")) == '<pre class="code">\n\nHi</pre>'
+    bound = span(title=each.name)().repeat([SimpleNamespace(name="A")])
+    assert str(bound) == '<span title="A"></span>'
+
+
+def test_legacy_pickle() -> None:
+    """Restore and update elements pickled before tag definitions gained a fifth entry."""
+    # Pickled by htmlkit 26.12: p("Hi", class_="note"), meta(charset="utf-8"), pre("\nHi").
+    payload = (
+        b"\x80\x04\x95\x10\x01\x00\x00\x00\x00\x00\x00\x8c\x10htmlkit.elements\x94\x8c\x08"
+        b"_element\x94\x93\x94h\x00\x8c\x07Element\x94\x93\x94(\x8c\x01p\x94}\x94\x8c\x05class"
+        b'\x94\x8c\x04note\x94s\x8c\x0f<p class="note"\x94\x8c\x04</p>\x94t\x94\x8c\x16'
+        b'<p class="note">Hi</p>\x94\x87\x94R\x94h\x02h\x04(\x8c\x04meta\x94}\x94\x8c\x07charset'
+        b'\x94\x8c\x05utf-8\x94s\x8c\x15<meta charset="utf-8"\x94\x8c\x00\x94t\x94\x8c\x16'
+        b'<meta charset="utf-8">\x94\x87\x94R\x94h\x02h\x04(\x8c\x03pre\x94}\x94\x8c\x04<pre\x94'
+        b"\x8c\x06</pre>\x94t\x94\x8c\x0f<pre>\n\nHi</pre>\x94\x87\x94R\x94\x87\x94."
+    )
+    note, charset, code_block = pickle.loads(payload)
+    assert (note, charset, code_block) == (
+        p("Hi", class_="note"),
+        meta(charset="utf-8"),
+        pre("\nHi"),
+    )
+    assert str(note("A & B")) == '<p class="note">A &amp; B</p>'
+    assert str(note(span("A"), 2, id="a")) == '<p class="note" id="a"><span>A</span>2</p>'
+    assert str(charset(id="a")) == '<meta charset="utf-8" id="a">'
+    assert str(code_block("\nNext")) == "<pre>\n\nNext</pre>"
+    assert pickle.loads(pickle.dumps(note))("Hi") == note
 
 
 @pytest.mark.parametrize(

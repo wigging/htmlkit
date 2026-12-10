@@ -103,7 +103,7 @@ _KEYS: WeakValueDictionary[int, _Binding] = WeakValueDictionary()
 # name of None marks content, "" a value interpolated into attribute text, and any other
 # name a whole `` name="..."`` attribute that a value can drop or flag.
 type _Slot = tuple[int, int, _Binding, str | None]
-type _Template = tuple[list[str], list[_Getter], list[int], list[tuple[int, str | None, _Getter]]]
+type _Template = tuple[list[str], list[tuple[int, _Getter]], list[tuple[int, str | None, _Getter]]]
 
 
 class _Binding:
@@ -320,44 +320,51 @@ def _template(html: _BoundString) -> _Template:
     An attribute slot with no name interpolates a value into static attribute text.
     """
     parts = [""]
-    getters: list[_Getter] = []
-    slots: list[int] = []
+    contents: list[tuple[int, _Getter]] = []
     attributes: list[tuple[int, str | None, _Getter]] = []
     position = 0
     for start, end, binding, name in html._slots:
         parts[-1] += html[position:start]
         if name is None:
-            getters.append(binding.get)
-            slots.append(len(parts))
+            contents.append((len(parts), binding.get))
         else:
             attributes.append((len(parts), name or None, binding.get))
         parts.extend(("", ""))
         position = end
     parts[-1] += html[position:]
-    return parts, getters, slots, attributes
+    return parts, contents, attributes
 
 
 def _fill(template: _Template, items: Iterable[object]) -> Fragment:
     """Render a compiled template once per item in a single pass."""
-    parts, getters, slots, attributes = template
+    parts, contents, attributes = template
     # Reuse slots across rows, but never mutate the cached template: a callback may
     # fill the same template recursively while this render is still in progress.
     parts = parts.copy()
     rendered: list[str] = []
     escape = _escape
     child = _render_child
+    # Plain text and integers convert as soon as their getter returns, which nothing
+    # can observe. Any other value waits until every content getter has run, so
+    # conversions with side effects keep their place after the getters.
+    waiting: list[tuple[int, object]] = []
     bound_rows = False
     for item in items:
         bound = False
-        for slot, value in zip(slots, [get(item) for get in getters]):
+        for slot, get in contents:
+            value = get(item)
             if type(value) is str:
                 parts[slot] = escape(value)
             elif type(value) is int:
                 parts[slot] = str(value)
             else:
+                waiting.append((slot, value))
+        if waiting:
+            for slot, value in waiting:
                 parts[slot] = content = child(value)
                 if type(content) is _BoundString:
                     bound = True
+            waiting.clear()
         for slot, name, get in attributes:
             attribute = get(item)
             if type(attribute) is str:
@@ -533,12 +540,15 @@ def comment(text: str, /) -> Fragment:
     return Fragment._from_rendered(f"<!-- {text.replace('--', '')} -->")
 
 
-# A tag definition is the tuple ``(name, attributes, opening, closing)``: the validated
-# tag name, its normalized attributes, the opening tag without its final ``>`` so that
-# rendering can append the content in one string build, and the closing tag, which is
-# empty for void elements. A plain tuple builds and unpacks faster than any class, and
-# the attributes dict is shared between elements and never mutated after creation.
-type _Tag = tuple[str, dict[str, Attribute], str, str]
+# A tag definition is the tuple ``(name, attributes, opening, closing, plain)``: the
+# validated tag name, its normalized attributes, the opening tag without its final ``>``
+# so that rendering can append the content in one string build, the closing tag, which
+# is empty for void elements, and whether children can be wrapped as they are. That flag
+# is false for void elements, for tags that drop a leading newline, and for an opening
+# tag holding placeholders, so one test keeps all three off the common paths. A plain
+# tuple builds and unpacks faster than any class, and the attributes dict is shared
+# between elements and never mutated after creation.
+type _Tag = tuple[str, dict[str, Attribute], str, str, bool]
 
 
 def _opening(tag: str) -> str:
@@ -551,11 +561,16 @@ def _definition(tag: str) -> _Tag:
     """Validate a tag name and build its attribute-free definition."""
     if not _TAG_NAME.fullmatch(tag):
         raise ValueError(f"Invalid HTML tag name: {tag!r}")
-    return tag, {}, _opening(tag), "" if tag in _VOID_TAGS else f"</{tag}>"
+    closing = "" if tag in _VOID_TAGS else f"</{tag}>"
+    return tag, {}, _opening(tag), closing, bool(closing) and tag not in _NEWLINE_TAGS
 
 
 def _element[E: Element](cls: type[E], tag: _Tag, html: str) -> E:
     """Construct an element from its definition and fully rendered HTML."""
+    if len(tag) == 4:
+        # Elements pickled before definitions recorded the plain flag lack it.
+        name, _, opening, closing = tag
+        tag = (*tag, bool(closing) and name not in _NEWLINE_TAGS and type(opening) is str)
     element = _new(cls)
     element._tag = tag
     element._html = html
@@ -582,7 +597,7 @@ class Element(_Markup):
             raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
         node: str | Element = self._inner
         if isinstance(node, str):
-            _, _, opening, closing = self._tag
+            _, _, opening, closing, _ = self._tag
             count = self._count
             prefix = f"{opening}>" * count
             html = f"{prefix}{node}{closing * count}"
@@ -594,7 +609,7 @@ class Element(_Markup):
         closings: list[str] = []
         node = self
         while not isinstance(node, str):
-            _, _, opening, closing = node._tag
+            _, _, opening, closing, _ = node._tag
             count = node._count
             openings.append(f"{opening}>" * count)
             closings.append(closing * count)
@@ -618,7 +633,7 @@ class Element(_Markup):
         if not isinstance(tag, str):
             raise TypeError("HTML tag name must be a string")
         definition = _definition(tag)
-        _, _, opening, closing = definition
+        _, _, opening, closing, _ = definition
         element = _element(cls, definition, f"{opening}>{closing}")
         if not children and not attributes:
             return element
@@ -638,49 +653,7 @@ class Element(_Markup):
         become lowercase.
         """
         definition = self._tag
-        tag, base, opening, closing = definition
-        if not attributes and not children and closing and type(opening) is str:
-            if type(first) is str:
-                content = _escape(first)
-                if tag in _NEWLINE_TAGS and content.startswith(_NEWLINES):
-                    content = "\n" + content
-                element = _new(type(self))
-                element._tag = definition
-                element._html = f"{opening}>{content}{closing}"
-                element._count = 0
-                return element
-            if type(first) is Element:
-                # Extend a run of identical wrappers, or start one around a flat element
-                # with the same tag, without copying the child's HTML.
-                count = first._count
-                if first._tag is definition:
-                    element = _new(type(self))
-                    element._tag = definition
-                    element._inner = first._inner if count else first._html
-                    element._count = count + 1
-                    return element
-                element = _new(type(self))
-                element._tag = definition
-                if count:
-                    # Link a chain of other tags; its HTML is materialized when read.
-                    element._inner = first
-                    element._count = 1
-                    return element
-                inner = first._html
-                html = f"{opening}>{inner}{closing}"
-                element._html = (
-                    _BoundString(html, _shift(inner._slots, len(opening) + 1))
-                    if type(inner) is _BoundString
-                    else html
-                )
-                element._count = 0
-                return element
-            if type(first) is int:
-                element = _new(type(self))
-                element._tag = definition
-                element._html = f"{opening}>{first}{closing}"
-                element._count = 0
-                return element
+        tag, base, opening, closing, plain = definition
         if attributes:
             names = _ATTRIBUTE_NAMES
             merged: dict[str, Attribute] = {}
@@ -694,30 +667,34 @@ class Element(_Markup):
                     merged[names.get(keyword) or _attribute_name(keyword)] = value
                 if len(merged) != len(attributes):
                     _duplicate(attributes)
-                if base.keys().isdisjoint(merged):
-                    attributes = merged
-                    merged = base | merged
+                attributes = merged
+                merged = base | merged
+                if len(merged) == len(base) + len(attributes):
                     if type(opening) is _BoundString:
                         # Appending keeps the inherited placeholder offsets.
                         slots = list(opening._slots)
                 else:
-                    merged = base | merged
                     attributes = merged
                     opening = _opening(tag)
             # Inherited names are already normalized. Fresh attributes are normalized
-            # while growing the opening tag, avoiding a separate pass.
-            for keyword, value in attributes.items():
+            # while growing the opening tag, avoiding a separate pass. Reading each
+            # value by its key costs less than building the pairs of ``items()``.
+            for keyword in attributes:
+                value = attributes[keyword]
                 if base:
                     name = keyword
                 else:
                     name = names.get(keyword) or _attribute_name(keyword)
                     merged[name] = value
-                if value is None or value is False:
-                    continue
-                if value is True:
-                    opening = f"{opening} {name}"
-                elif type(value) is str:
+                if type(value) is str:
                     opening = f'{opening} {name}="{_escape(value)}"'
+                elif value is None or value is False:
+                    continue
+                elif value is True:
+                    opening = f"{opening} {name}"
+                elif type(value) is int or type(value) is float:
+                    # Plain numbers never contain a character that needs escaping.
+                    opening = f'{opening} {name}="{value}"'
                 elif isinstance(value, (str, int, float)):
                     text = str(value)
                     if type(text) is _BoundString:
@@ -737,7 +714,53 @@ class Element(_Markup):
                 _duplicate(attributes)
             if slots:
                 opening = _BoundString(opening, tuple(slots))
-            definition = (tag, merged, opening, closing)
+                plain = False
+            definition = (tag, merged, opening, closing, plain)
+        elif not children:
+            if plain:
+                if type(first) is str:
+                    element = _new(type(self))
+                    element._tag = definition
+                    element._html = f"{opening}>{_escape(first)}{closing}"
+                    element._count = 0
+                    return element
+                if type(first) is Element:
+                    # Extend a run of identical wrappers, or start one around a flat
+                    # element with the same tag, without copying the child's HTML.
+                    count = first._count
+                    element = _new(type(self))
+                    element._tag = definition
+                    if first._tag is definition:
+                        element._inner = first._inner if count else first._html
+                        element._count = count + 1
+                        return element
+                    if count:
+                        # Link a chain of other tags; its HTML is materialized when read.
+                        element._inner = first
+                        element._count = 1
+                        return element
+                    inner = first._html
+                    html = f"{opening}>{inner}{closing}"
+                    element._html = (
+                        _BoundString(html, _shift(inner._slots, len(opening) + 1))
+                        if type(inner) is _BoundString
+                        else html
+                    )
+                    element._count = 0
+                    return element
+                if type(first) is int:
+                    element = _new(type(self))
+                    element._tag = definition
+                    element._html = f"{opening}>{first}{closing}"
+                    element._count = 0
+                    return element
+            if (
+                first is _MISSING
+                and not self._count
+                and len(self._html) == len(opening) + len(closing) + 1
+            ):
+                # Nothing to replace or merge: an element without children stays as it is.
+                return self
         # A missing first child means no positional children at all. Several children
         # join once with the tags around them, rather than joining and then wrapping,
         # so a large document is written once per level instead of twice.
@@ -746,10 +769,25 @@ class Element(_Markup):
         elif not closing:
             raise ValueError(f"The {tag} element cannot have children")
         elif children:
-            parts = [opening + ">"]
-            bound = type(opening) is _BoundString
-            for child in (first, *children):
-                content = child._html if type(child) is Element else _render_child(child)
+            # Appending in a loop costs less than a comprehension and a separate scan,
+            # and rendering the first child apart avoids packing it with the rest.
+            content = (
+                first._html
+                if type(first) is Element
+                else _escape(first)
+                if type(first) is str
+                else _render_child(first)
+            )
+            bound = type(content) is _BoundString
+            parts = [opening, ">", content]
+            for child in children:
+                content = (
+                    child._html
+                    if type(child) is Element
+                    else _escape(child)
+                    if type(child) is str
+                    else _render_child(child)
+                )
                 if type(content) is _BoundString:
                     bound = True
                 parts.append(content)
@@ -758,22 +796,36 @@ class Element(_Markup):
         elif type(first) is str:
             html = f"{opening}>{_escape(first)}{closing}"
         elif isinstance(first, (list, tuple)):
-            parts, bound = _render_all(first)
-            parts.insert(0, opening + ">")
+            parts = [opening, ">"]
+            bound = False
+            for child in first:
+                if type(child) is Element:
+                    content = child._html
+                elif type(child) is str:
+                    parts.append(_escape(child))
+                    continue
+                else:
+                    content = _render_child(child)
+                if type(content) is _BoundString:
+                    bound = True
+                parts.append(content)
             parts.append(closing)
-            html = _join(parts) if bound or type(opening) is _BoundString else "".join(parts)
+            html = _join(parts) if bound else "".join(parts)
         else:
             content = first._html if type(first) is Element else _render_child(first)
-            html = (
-                _join([opening, ">", content, closing])
-                if type(content) is _BoundString
-                else f"{opening}>{content}{closing}"
-            )
-        if type(opening) is _BoundString and type(html) is str:
-            # The opening tag starts the element, so its slots keep their offsets.
-            html = _BoundString(html, opening._slots)
-        if tag in _NEWLINE_TAGS and first is not _MISSING:
-            html = _keep_newline(html, len(opening) + 1)
+            html = f"{opening}>{content}{closing}"
+            if type(content) is _BoundString:
+                # The content follows the opening tag, whose own slots stay in place.
+                shifted = _shift(content._slots, len(opening) + 1)
+                if type(opening) is _BoundString:
+                    shifted = opening._slots + shifted
+                html = _BoundString(html, shifted)
+        if not plain:
+            if type(opening) is _BoundString and type(html) is str:
+                # The opening tag starts the element, so its slots keep their offsets.
+                html = _BoundString(html, opening._slots)
+            if tag in _NEWLINE_TAGS and first is not _MISSING:
+                html = _keep_newline(html, len(opening) + 1)
         element = _new(type(self))
         element._tag = definition
         element._html = html
@@ -807,7 +859,7 @@ class Element(_Markup):
             if html._template is None:
                 html._template = _template(html)
             return _fill(html._template, items)
-        tag, _, opening, closing = self._tag
+        tag, _, opening, closing, _ = self._tag
         if not closing:
             raise ValueError(f"The {tag} element cannot have children")
         contents: list[str] = []
