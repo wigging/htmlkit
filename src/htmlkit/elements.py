@@ -1,6 +1,6 @@
 """Construct and render HTML elements, fragments, and trusted markup."""
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from enum import Enum
 from typing import Protocol, Self
 
@@ -125,7 +125,7 @@ def _fill(template: Template, items: Iterable[object]) -> Fragment:
                     continue
                 content = escape(content)
             else:
-                raise TypeError(f"Unsupported HTML attribute value: {type(attribute).__name__}")
+                raise _attribute_error(attribute)
             if name is not None:
                 content = f' {name}="{content}"'
             # Do not retain converted attribute values during the next getter.
@@ -179,9 +179,31 @@ def _render_child(child: object) -> str:
         return str(html())
     if isinstance(child, (str, int)):
         return _render_child(str(child))
+    raise _child_error(child)
+
+
+def _child_error(child: object) -> TypeError:
+    """Build the error for an unsupported child, naming the fix for common mistakes."""
     if isinstance(child, Mapping):
-        raise TypeError("Pass attributes as keywords, not dictionaries")
-    raise TypeError(f"Unsupported HTML child: {type(child).__name__}")
+        return TypeError('Pass attributes as keywords, such as class_="intro", not dictionaries')
+    if isinstance(child, float):
+        hint = 'format it as text, such as f"{value:.2f}"'
+    elif isinstance(child, (bytes, bytearray)):
+        hint = "decode it to text"
+    elif isinstance(child, Iterator):
+        hint = "collect it in a list or pass it to Fragment.from_iterable()"
+    else:
+        hint = "use text, an integer, an element, a fragment, a list, or a tuple"
+    return TypeError(f"Unsupported HTML child: {type(child).__name__}; {hint}")
+
+
+def _attribute_error(value: object) -> TypeError:
+    """Build the error for an unsupported attribute value, naming the fix."""
+    if isinstance(value, (list, tuple, set, frozenset)):
+        hint = 'join the values into one string, such as " ".join(values)'
+    else:
+        hint = "use a string, a number, True, False, or None"
+    return TypeError(f"Unsupported HTML attribute value: {type(value).__name__}; {hint}")
 
 
 class _Markup:
@@ -413,7 +435,7 @@ class Element(_Markup):
                     else:
                         opening = f'{opening} {name}="{_escape(text)}"'
                 else:
-                    raise TypeError(f"Unsupported HTML attribute value: {type(value).__name__}")
+                    raise _attribute_error(value)
             if not base and len(merged) != len(attributes):
                 check_duplicates(attributes)
             if slots:

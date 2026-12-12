@@ -36,6 +36,11 @@ NEWLINE_TAGS = frozenset({"listing", "pre", "textarea"})
 ATTRIBUTE_NAMES: dict[str, str] = {}
 _ATTRIBUTE_NAME_LIMIT = 1024
 
+# Other libraries spell the class and for attributes these ways. None is an HTML
+# attribute, and rendering one as written would silently lose the styling or the label,
+# so each is rejected with the keyword to use instead.
+_MISSPELLED_NAMES = {"classname": "class_", "cls": "class_", "htmlfor": "for_"}
+
 
 def attribute_name(keyword: str) -> str:
     """Normalize a keyword into an attribute name, validating and caching it."""
@@ -44,6 +49,10 @@ def attribute_name(keyword: str) -> str:
     if not _ATTRIBUTE_NAME.fullmatch(name):
         raise ValueError(f"Invalid HTML attribute name: {name!r}")
     name = name.lower()
+    if name in _MISSPELLED_NAMES:
+        raise ValueError(
+            f"Invalid HTML attribute name: {keyword!r}; use {_MISSPELLED_NAMES[name]} instead"
+        )
     if len(ATTRIBUTE_NAMES) < _ATTRIBUTE_NAME_LIMIT:
         ATTRIBUTE_NAMES[keyword] = name
     return name

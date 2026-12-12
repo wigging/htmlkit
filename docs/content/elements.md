@@ -117,6 +117,7 @@ A `ValueError` is raised when:
 
 - A tag name is not a lowercase letter followed by lowercase letters, digits, or hyphens.
 - An attribute name does not start with a letter, a colon, or `@`, or it continues with anything other than letters, digits, hyphens, periods, and colons.
+- An attribute is named `className` or `cls` instead of `class_`, or `htmlFor` instead of `for_`, in any letter case. Other libraries use these spellings, but they are not HTML attributes.
 - A void element is given a child, including `None` or an empty string.
 
 A `TypeError` is raised when:
@@ -138,14 +139,20 @@ p(**{"on click": "save()"})
 br("text")
 # ValueError: The br element cannot have children
 
+p("Hello", className="intro")
+# ValueError: Invalid HTML attribute name: 'className'; use class_ instead
+
 p(1.5)
-# TypeError: Unsupported HTML child: float
+# TypeError: Unsupported HTML child: float; format it as text, such as f"{value:.2f}"
+
+p(name for name in ["Alice", "Bob"])
+# TypeError: Unsupported HTML child: generator; collect it in a list or pass it to Fragment.from_iterable()
 
 p(title=["a", "b"])
-# TypeError: Unsupported HTML attribute value: list
+# TypeError: Unsupported HTML attribute value: list; join the values into one string, such as " ".join(values)
 
 p({"class": "intro"})
-# TypeError: Pass attributes as keywords, not dictionaries
+# TypeError: Pass attributes as keywords, such as class_="intro", not dictionaries
 ```
 
-A generator is not a child either. Pass it to `Fragment.from_iterable()`, or collect it in a list first, as described in [lists and fragments](lists-and-fragments.html).
+The messages name the fix where there is a usual one. Passing a generator to `Fragment.from_iterable()` and collecting it in a list are both described in [lists and fragments](lists-and-fragments.html).

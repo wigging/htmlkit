@@ -1,6 +1,7 @@
 """Check element construction, attributes, void rules, reuse, and object semantics."""
 
 import pickle
+import re
 from copy import copy, deepcopy
 from types import MappingProxyType, SimpleNamespace
 
@@ -95,7 +96,7 @@ def test_void_elements(element, tag):
 @pytest.mark.parametrize(
     "element, attrs, expected",
     [
-        (p, {"cls": "intro"}, '<p cls="intro"></p>'),
+        (p, {"self": "intro"}, '<p self="intro"></p>'),
         (p, {"content": "Hello"}, '<p content="Hello"></p>'),
         (meta, {"charset": "utf-8"}, '<meta charset="utf-8">'),
     ],
@@ -140,6 +141,67 @@ def test_attribute_case(name: str, normalized: str) -> None:
     for omitted in (None, False):
         assert str(base(**{normalized: omitted})) == '<p title="kept"></p>'
     assert str(base) == expected
+
+
+@pytest.mark.parametrize(
+    "name, keyword",
+    [
+        ("className", "class_"),
+        ("classname", "class_"),
+        ("cls", "class_"),
+        ("cls_", "class_"),
+        ("CLS", "class_"),
+        ("htmlFor", "for_"),
+    ],
+)
+def test_misspelled_attributes(name: str, keyword: str) -> None:
+    """Reject class and for spellings from other libraries, naming the keyword to use."""
+    message = re.escape(f"Invalid HTML attribute name: '{name}'; use {keyword} instead")
+    for _ in range(2):
+        with pytest.raises(ValueError, match=message):
+            p("text", **{name: "intro"})
+    with pytest.raises(ValueError, match=message):
+        p("text", id="main")(**{name: "intro"})
+    assert str(p(class_name="a", html_for="b")) == '<p class-name="a" html-for="b"></p>'
+
+
+@pytest.mark.parametrize(
+    "child, hint",
+    [
+        (1.5, 'float; format it as text, such as f"{value:.2f}"'),
+        (b"text", "bytes; decode it to text"),
+        (bytearray(b"text"), "bytearray; decode it to text"),
+        ((text for text in "ab"), "generator; collect it in a list or pass it to Fragment"),
+        (map(str, [1, 2]), "map; collect it in a list or pass it to Fragment"),
+        (object(), "object; use text, an integer, an element, a fragment, a list, or a tuple"),
+    ],
+)
+def test_child_hints(child: object, hint: str) -> None:
+    """Name the fix when a child is unsupported, however deeply it is nested."""
+    message = re.escape(f"Unsupported HTML child: {hint}")
+    for build in (p, lambda item: div([p("text"), (item,)]), lambda item: li.repeat([item])):
+        with pytest.raises(TypeError, match=message):
+            build(child)  # ty: ignore[invalid-argument-type]
+    with pytest.raises(TypeError, match='keywords, such as class_="intro", not dictionaries'):
+        p({"class": "intro"})  # ty: ignore[invalid-argument-type]
+
+
+@pytest.mark.parametrize(
+    "value, hint",
+    [
+        (["a", "b"], 'list; join the values into one string, such as " ".join(values)'),
+        (("a", "b"), 'tuple; join the values into one string, such as " ".join(values)'),
+        ({"a"}, 'set; join the values into one string, such as " ".join(values)'),
+        ({"color": "red"}, "dict; use a string, a number, True, False, or None"),
+    ],
+)
+def test_attribute_hints(value: object, hint: str) -> None:
+    """Name the fix when an attribute value is unsupported, in a call or a template."""
+    message = re.escape(f"Unsupported HTML attribute value: {hint}")
+    with pytest.raises(TypeError, match=message):
+        p(class_=value)  # ty: ignore[invalid-argument-type]
+    with pytest.raises(TypeError, match=message):
+        p(class_=each[0]).repeat([(value,)])
 
 
 def test_child_syntax() -> None:
