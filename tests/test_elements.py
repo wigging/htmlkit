@@ -7,15 +7,18 @@ from types import MappingProxyType, SimpleNamespace
 import pytest
 
 from htmlkit import (
+    Attribute,
     Child,
     Element,
     Fragment,
     Raw,
+    bind,
     body,
     button,
     code,
     div,
     each,
+    elements,
     li,
     link,
     meta,
@@ -24,6 +27,13 @@ from htmlkit import (
     span,
     textarea,
 )
+
+
+def test_element_exports() -> None:
+    """Keep the same types and bindings available through both import paths."""
+    assert elements.Attribute is Attribute
+    assert elements.bind is bind
+    assert elements.each is each
 
 
 def test_public_construction() -> None:

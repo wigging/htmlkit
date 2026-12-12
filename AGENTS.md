@@ -8,8 +8,13 @@ uv for the Python development environment.
 ## Code style
 
 - Adhere to the PEP 8 style guide when writing Python code.
-- Use Python type annotations for functions and classes. Prefix variables,
-  functions, methods, and classes with `_` for private implementations.
+- Use Python type annotations for functions and classes.
+- Prefix private module names with `_`, such as `_bindings.py`. Within a private
+  module, use names without a leading underscore for definitions and members
+  shared with other modules in the package, such as `BoundString` and `escape_bound`.
+  Prefix names used only within the defining module with `_`, such as `_placeholder`.
+- In public modules, prefix private implementations with `_` and use `__all__`
+  to list public exports.
 - Use Google-style docstrings to explain functionality of the code.
 - Keep module and public API docstrings concise and focused on behavior.
 - Use ruff to check code style and format. Configuration settings for ruff is in

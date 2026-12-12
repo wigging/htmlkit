@@ -1,17 +1,7 @@
-"""Build HTML documents with Python objects."""
+"""Create HTML elements, fragments, and documents using Python objects."""
 
-from . import tags
-from .elements import Attribute, Child, Element, Fragment, Raw, SupportsHtml, bind, comment, each
+from . import elements, tags
+from .elements import *
 from .tags import *
 
-__all__ = [
-    "Attribute",
-    "Child",
-    "Element",
-    "Fragment",
-    "Raw",
-    "SupportsHtml",
-    "bind",
-    "comment",
-    "each",
-] + tags.__all__
+__all__ = elements.__all__ + tags.__all__
