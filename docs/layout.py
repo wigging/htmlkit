@@ -27,6 +27,51 @@ from htmlkit import (
     title,
 )
 
+SITE_URL = "https://gavinw.me/htmlkit/"
+
+# Each page's navigation label, file name, and one-line summary for llms.txt.
+PAGES = (
+    ("Overview", "index.html", "Installation and a first page"),
+    (
+        "Elements and content",
+        "elements.html",
+        "Attribute names, children, escaping, updating an element, available tags, and errors",
+    ),
+    (
+        "Lists and fragments",
+        "lists-and-fragments.html",
+        "`repeat()`, `each` placeholders, nested loops, and `Fragment`",
+    ),
+    (
+        "Trusted HTML",
+        "trusted-html.html",
+        "`Raw`, the `__html__()` protocol, MarkupSafe, and Jinja",
+    ),
+    (
+        "Components and typing",
+        "components.html",
+        "Components as functions, type annotations, and import styles",
+    ),
+    (
+        "Rendered objects",
+        "objects.html",
+        "Immutability, bytes, equality, hashing, copying, and pickling",
+    ),
+    (
+        "Web frameworks",
+        "frameworks.html",
+        "Returning a page from FastAPI, Starlette, Flask, Quart, and Django",
+    ),
+    ("htmx syntax", "htmx.html", "Attributes for htmx, hyperscript, and Alpine.js"),
+    (
+        "Agent guidance",
+        "agents.html",
+        "Rules to give a coding agent, and differences from htpy, FastHTML, and dominate",
+    ),
+    ("Code examples", "examples.html", "The example projects in the repository"),
+    ("Benchmarks", "benchmarks.html", "Rendering times compared with Jinja templates"),
+)
+
 
 def navigation(current_page: str) -> Element:
     """Build the sidebar navigation with its current page link marked."""
@@ -36,18 +81,7 @@ def navigation(current_page: str) -> Element:
             class_="nav-link justify-content-start text-wrap",
             aria_current="page" if href == current_page else None,
         )(label)
-        for label, href in (
-            ("Overview", "index.html"),
-            ("Elements and content", "elements.html"),
-            ("Lists and fragments", "lists-and-fragments.html"),
-            ("Trusted HTML", "trusted-html.html"),
-            ("Components and typing", "components.html"),
-            ("Rendered objects", "objects.html"),
-            ("Web frameworks", "frameworks.html"),
-            ("htmx syntax", "htmx.html"),
-            ("Code examples", "examples.html"),
-            ("Benchmarks", "benchmarks.html"),
-        )
+        for label, href, _ in PAGES
     ]
     return aside(class_="col-12 md:col-3 md:sticky-top align-self-start")(
         div(
@@ -102,13 +136,13 @@ def navigation(current_page: str) -> Element:
 
 def base_layout(content: Fragment, current_page: str) -> Element:
     """Build a documentation page around the sidebar navigation and content."""
-    site_url = "https://gavinw.me/htmlkit/"
-    page_url = site_url if current_page == "index.html" else site_url + current_page
-    page_title = "htmlkit: Build HTML pages in Python without templates"
+    page_url = SITE_URL if current_page == "index.html" else SITE_URL + current_page
+    page_title = "htmlkit: Write HTML in Python"
     description = (
         "Write HTML in Python instead of Jinja templates. Use htmlkit for everything "
         "from a static page to a full web app."
     )
+
     page = html(lang="en")(
         head(
             meta(charset="utf-8"),
@@ -116,6 +150,11 @@ def base_layout(content: Fragment, current_page: str) -> Element:
             title(page_title),
             link(rel="icon", type="image/png", sizes="32x32", href="static/favicon.png"),
             link(rel="apple-touch-icon", sizes="180x180", href="static/apple-touch-icon.png"),
+            link(
+                rel="alternate",
+                type="text/markdown",
+                href=current_page.removesuffix(".html") + ".md",
+            ),
             meta(name="description", content=description),
             meta(property="og:title", content=page_title),
             meta(property="og:description", content=description),
@@ -123,7 +162,7 @@ def base_layout(content: Fragment, current_page: str) -> Element:
             meta(name="twitter:card", content="summary_large_image"),
             meta(property="og:type", content="website"),
             meta(property="og:url", content=page_url),
-            meta(property="og:image", content=f"{site_url}static/opengraph2400x1260.jpg"),
+            meta(property="og:image", content=f"{SITE_URL}static/opengraph2400x1260.jpg"),
             meta(property="og:image:type", content="image/jpeg"),
             meta(property="og:image:width", content=2400),
             meta(property="og:image:height", content=1260),

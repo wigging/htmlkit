@@ -77,6 +77,8 @@ uv add git+https://github.com/wigging/htmlkit
 
 Documentation is available at <https://gavinw.me/htmlkit>.
 
+Coding agents can read the same guides as plain text, starting from <https://gavinw.me/htmlkit/llms.txt>. The [agent guidance](https://gavinw.me/htmlkit/agents.html) page has instructions to add to a project that uses htmlkit.
+
 The documentation is written as Markdown files in the `docs/content/` directory. The `docs/build.py` script renders the Markdown files into HTML pages in `docs/` using the layout in `docs/layout.py`. Build the documentation locally with:
 
 ```bash

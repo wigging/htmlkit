@@ -19,6 +19,7 @@ build/
 dist/
 *.egg-info/
 /docs/*.html
+/docs/llms*.txt
 
 # Local secrets (keep example configuration trackable)
 .env

@@ -31,9 +31,10 @@ jobs:
       - name: Build docs
         run: uv run docs/build.py
 
-      # The docs directory also holds the build script and Markdown sources
+      # The docs directory also holds the build script. Each Markdown source is
+      # published beside its HTML page, with llms.txt as the index for coding agents.
       - name: Collect public site files
-        run: mkdir _site && cp -R docs/*.html docs/static _site/
+        run: mkdir _site && cp -R docs/*.html docs/llms*.txt docs/content/*.md docs/static _site/
 
       - name: Upload documentation website artifact
         uses: actions/upload-pages-artifact@v5.0.0
