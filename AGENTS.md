@@ -27,6 +27,12 @@ uv for the Python development environment.
   `pyproject.toml` and `uv.lock` together.
 - Do not commit virtual environments, caches, build output, or local secrets.
 
+## Commit attribution
+
+- Do not list yourself or anyone else as a co-author of a commit.
+- Do not add `Co-authored-by` trailers or any other extra attribution anywhere
+  in commit messages.
+
 ## Testing instructions
 
 Run the standard checks after changing Python code:
