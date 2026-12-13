@@ -65,7 +65,7 @@ PAGES = (
     ("htmx syntax", "htmx.html", "Attributes for htmx, hyperscript, and Alpine.js"),
     (
         "Agent guidance",
-        "agents.html",
+        "agent-guidance.html",
         "Rules to give a coding agent, and differences from htpy, FastHTML, and dominate",
     ),
     ("Code examples", "examples.html", "The example projects in the repository"),

@@ -94,7 +94,7 @@ def test_build_llms(tmp_path: Path) -> None:
     assert "## Guides" in guides
     assert guides.index(overview) < guides.index(elements)
     assert "- [Benchmarks](https://gavinw.me/htmlkit/benchmarks.md): " in optional
-    assert "unlisted" not in index and "agents.md" not in index
+    assert "unlisted" not in index and "agent-guidance.md" not in index
     assert (tmp_path / "llms-full.txt").read_text(encoding="utf-8") == (
         "# About index\n\nText & more.\n\n# About elements\n\nText & more.\n"
     )
