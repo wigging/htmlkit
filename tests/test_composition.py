@@ -54,6 +54,32 @@ def test_fragment_snapshot() -> None:
     assert str(fragment) == "&lt;unsafe&gt; &amp; <p>雪</p>0café"
 
 
+def test_typed_lists() -> None:
+    """Accept lists of individual child types without widening them to list[Child]."""
+    rows = [li("First"), li("Second")]
+    labels: list[str] = ["A", " & B"]
+    groups: list[list[Element]] = [rows]
+    content: Child = groups
+
+    assert str(ul(rows)) == "<ul><li>First</li><li>Second</li></ul>"
+    assert ul[content] == Element("ul", rows)
+    assert str(p("Labels: ", labels)) == "<p>Labels: A &amp; B</p>"
+    assert Fragment(labels, groups) == Fragment.from_iterable([labels, rows])
+
+
+def test_invalid_lists() -> None:
+    """Reject unsupported list items and other sequences in both ty and Python."""
+    prices = [1.5, 2.5]
+    with pytest.raises(TypeError, match="float"):
+        div(prices)  # ty: ignore[invalid-argument-type]
+    with pytest.raises(TypeError, match="float"):
+        div([[[prices]]])  # ty: ignore[invalid-argument-type]
+    with pytest.raises(TypeError, match="bytes"):
+        Fragment(b"text")  # ty: ignore[invalid-argument-type]
+    with pytest.raises(TypeError, match="range"):
+        p(range(3))  # ty: ignore[invalid-argument-type]
+
+
 def test_fragment_copy() -> None:
     """Copy fragments without escaping their content again."""
     fragment = Fragment("<&", p("nested"))

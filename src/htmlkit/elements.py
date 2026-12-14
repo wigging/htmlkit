@@ -1,8 +1,8 @@
 """Construct and render HTML elements, fragments, and trusted markup."""
 
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from enum import Enum
-from typing import Protocol, Self
+from typing import Any, Protocol, Self, overload
 
 # markupsafe's C escaper visits every character once and returns the same object when
 # nothing needs escaping. Calling it directly costs less than any Python wrapper, and a
@@ -54,7 +54,26 @@ class SupportsHtml(Protocol):
         ...
 
 
-type Child = str | int | SupportsHtml | None | list[Child] | tuple[Child, ...]
+class _ChildList(Protocol):
+    """A read-only view of a list of renderable children.
+
+    A mutable list[Child] would reject narrower lists such as list[Element].
+    """
+
+    def __iter__(self) -> Iterator[Child]: ...
+
+    @overload
+    def __getitem__(self, index: int, /) -> Child: ...
+
+    @overload
+    def __getitem__(self, index: slice, /) -> Sequence[Child]: ...
+
+    # A list result distinguishes lists from bytes, ranges, and other sequences.
+    # Iteration and indexing already constrain the item type.
+    def copy(self) -> list[Any]: ...
+
+
+type Child = str | int | SupportsHtml | None | _ChildList | tuple[Child, ...]
 
 _new = object.__new__
 

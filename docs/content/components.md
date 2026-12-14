@@ -79,6 +79,8 @@ htmlkit is fully annotated and ships a `py.typed` marker, so type checkers such 
 
 Annotate return values with `Element` or `Fragment`. `repeat()`, `Fragment.from_iterable()`, and `comment()` all return a `Fragment`.
 
+You can pass a `list[str]` or `list[Element]` directly to a component that accepts `Child`. In the [snapshot example](objects.html), Python type checkers infer `list[Element]` for `rows`, so `ul(rows)` needs no extra annotation.
+
 ## The HTML protocol
 
 Any object with an `__html__()` method can be a child, and its HTML is inserted without escaping. Give a class this method to make its instances renderable. Building the result with htmlkit keeps the escaping in place:
