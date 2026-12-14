@@ -26,6 +26,7 @@ from htmlkit import (
     link,
     meta,
     p,
+    pre,
     section,
     span,
     td,
@@ -52,6 +53,36 @@ def test_fragment_snapshot() -> None:
     assert list(generated) == []
     children.clear()
     assert str(fragment) == "&lt;unsafe&gt; &amp; <p>雪</p>0café"
+
+
+def test_child_rendering() -> None:
+    """Render mixed children the same way in calls, fragments, and both repeat forms."""
+
+    class _Label(str):
+        def __html__(self) -> str:
+            return "<b>label</b>"
+
+    children: list[Child] = ["<&", None, True, 0, (False, [Raw("<br>"), _Label("text")]), p("x")]
+    content = "&lt;&amp;0<br><b>label</b><p>x</p>"
+    assert str(Fragment.from_iterable(iter(children))) == str(Fragment(*children)) == content
+    expected = f"<div>{content}</div>"
+    assert str(div(*children)) == str(div(children)) == expected
+    assert str(div.repeat([children])) == str(div(each).repeat([children])) == expected
+
+
+def test_group_bindings() -> None:
+    """Keep child slots aligned across tags, fragments, and repeated groups."""
+    children = (each[0], [" & ", span(each[1])])
+    rows = [("\n<first>", "A&B")]
+    expected = "<pre>\n\n&lt;first&gt; &amp; <span>A&amp;B</span></pre>"
+    for group in (
+        pre(*children),
+        pre(children),
+        pre(Fragment.from_iterable(iter(children))),
+        pre.repeat([children]),
+        pre(each).repeat([children]),
+    ):
+        assert str(div(group).repeat(rows)) == f"<div>{expected}</div>"
 
 
 def test_typed_lists() -> None:
@@ -416,18 +447,25 @@ def test_repeat_template_attributes() -> None:
 
 
 def test_repeat_converted_binding() -> None:
-    """Preserve placeholders returned by scalar conversion in interpolated attributes."""
+    """Keep converted placeholders in whole attributes and interpolated text."""
 
     class _Deferred(int):
         def __str__(self) -> str:
             return bind()
 
-    row = p(title="prefix " + bind())
+    row = p(hidden=bind(), title="prefix " + bind())
     staged = div(row.repeat([_Deferred(1), "plain"]))
-    assert str(staged.repeat(['A & <B> "雪"'])) == (
-        '<div><p title="prefix A &amp; &lt;B&gt; &#34;雪&#34;"></p>'
-        '<p title="prefix plain"></p></div>'
+    direct = div(
+        p(hidden=_Deferred(1), title="prefix " + bind()),
+        p(hidden="plain", title="prefix plain"),
     )
+    escaped = "A &amp; &lt;B&gt; &#34;雪&#34;"
+    plain = '<p hidden="plain" title="prefix plain"></p>'
+    for template in (direct, staged):
+        assert str(template.repeat([True, 'A & <B> "雪"'])) == (
+            f'<div><p hidden title="prefix True"></p>{plain}</div>'
+            f'<div><p hidden="{escaped}" title="prefix {escaped}"></p>{plain}</div>'
+        )
 
 
 def test_each_and_bind() -> None:

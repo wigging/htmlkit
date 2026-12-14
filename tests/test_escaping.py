@@ -64,6 +64,14 @@ def test_raw():
         Raw(p("not a string"))  # ty: ignore[invalid-argument-type]
 
 
+def test_raw_markup() -> None:
+    """Keep trusted string subclasses from escaping their surrounding tags."""
+    child = Raw(Markup("<b>raw</b>"))
+    expected = "<p><b>raw</b></p>"
+    assert str(p(child)) == str(p(Fragment(child))) == expected
+    assert str(p.repeat([child])) == str(p(each).repeat([child])) == expected
+
+
 def test_comment():
     """Render unescaped comment text that cannot end the comment early."""
     note = comment("A < B & C")

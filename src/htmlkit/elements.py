@@ -11,10 +11,9 @@ from markupsafe import _escape_inner as _escape
 
 from ._bindings import (
     BoundString,
-    Slot,
     Template,
-    attribute_slots,
     bind,
+    bound_attribute,
     compile_template,
     each,
     escape_bound,
@@ -85,6 +84,27 @@ class _Missing(Enum):
 _MISSING = _Missing.CHILD
 
 
+def _render_attribute(name: str | None, value: object) -> str:
+    """Render a whole attribute, or just escaped text for an unnamed template slot."""
+    if type(value) is str:
+        text = _escape(value)
+    elif value is None or (value is False and name is not None):
+        return ""
+    elif value is True and name is not None:
+        return f" {name}"
+    elif type(value) is int or type(value) is float:
+        text = str(value)
+    elif isinstance(value, (str, int, float)):
+        # Subclasses can return arbitrary text or even another placeholder.
+        text = str(value)
+        if type(text) is BoundString:
+            return bound_attribute(name, text)
+        text = _escape(text)
+    else:
+        raise _attribute_error(value)
+    return text if name is None else f' {name}="{text}"'
+
+
 def _fill(template: Template, items: Iterable[object]) -> Fragment:
     """Render a compiled template once per item in a single pass."""
     parts, contents, attributes = template
@@ -116,40 +136,10 @@ def _fill(template: Template, items: Iterable[object]) -> Fragment:
                     bound = True
             waiting.clear()
         for slot, name, get in attributes:
-            attribute = get(item)
-            if type(attribute) is str:
-                content = escape(attribute)
-            elif attribute is None or (attribute is False and name is not None):
-                parts[slot] = content = ""
-                continue
-            elif attribute is True and name is not None:
-                parts[slot] = content = f" {name}"
-                continue
-            elif isinstance(attribute, (str, int, float)):
-                content = str(attribute)
-                if type(content) is BoundString:
-                    # A placeholder value makes this row a template of its own.
-                    content = escape_bound(content)
-                    if name is None:
-                        content = BoundString(content, attribute_slots(content, None, 0))
-                    else:
-                        prefix = f' {name}="'
-                        content = BoundString(
-                            f'{prefix}{content}"',
-                            attribute_slots(content, name, len(prefix)),
-                        )
-                    bound = True
-                    del attribute
-                    parts[slot] = content
-                    continue
-                content = escape(content)
-            else:
-                raise _attribute_error(attribute)
-            if name is not None:
-                content = f' {name}="{content}"'
-            # Do not retain converted attribute values during the next getter.
-            del attribute
-            parts[slot] = content
+            # Release the getter's value before calling the next one.
+            parts[slot] = content = _render_attribute(name, get(item))
+            if type(content) is BoundString:
+                bound = True
         if bound:
             rendered.append(join(parts))
             bound_rows = True
@@ -158,23 +148,41 @@ def _fill(template: Template, items: Iterable[object]) -> Fragment:
     return Fragment._from_rendered(join(rendered) if bound_rows else "".join(rendered))
 
 
-def _render_all(children: Iterable[object]) -> tuple[list[str], bool]:
-    """Render children and flag bound pieces without scanning their text."""
-    parts = [
-        child._html
-        if type(child) is Element
-        else _escape(child)
-        if type(child) is str
-        else _render_child(child)
-        for child in children
-    ]
-    for part in parts:
-        if type(part) is BoundString:
-            return parts, True
-    return parts, False
+def _append_children(parts: list[str], children: Iterable[object]) -> bool:
+    """Append one piece per child and report whether any carry placeholders."""
+    bound = False
+    escape = _escape
+    for child in children:
+        if type(child) is str:
+            parts.append(escape(child))
+            continue
+        content = child._html if type(child) is Element else _render_child(child)
+        if type(content) is BoundString:
+            bound = True
+        parts.append(content)
+    return bound
+
+
+def _render_children(
+    children: Iterable[object], opening: str = "", closing: str = "", first: object = _MISSING
+) -> str:
+    """Join children and any surrounding tags without repacking positional arguments."""
+    if first is _MISSING:
+        parts = [opening, ">"] if opening else []
+        bound = False
+    else:
+        content = first._html if type(first) is Element else _render_child(first)
+        parts = [opening, ">", content]
+        bound = type(content) is BoundString
+    if _append_children(parts, children):
+        bound = True
+    if closing:
+        parts.append(closing)
+    return join(parts) if bound else "".join(parts)
 
 
 def _render_child(child: object) -> str:
+    """Escape a single child, preserving trusted markup and placeholder slots."""
     if type(child) is Element:
         return child._html
     if type(child) is str:
@@ -189,16 +197,18 @@ def _render_child(child: object) -> str:
         # Render nothing, so ``condition and child`` can omit a child.
         return ""
     if isinstance(child, (list, tuple)):
-        parts, bound = _render_all(child)
-        return join(parts) if bound else "".join(parts)
+        return _render_children(child)
     if isinstance(child, _Markup):
-        return child._html
-    html = getattr(child, "__html__", None)
-    if html is not None:
-        return str(html())
-    if isinstance(child, (str, int)):
+        content = child._html
+    elif (html := getattr(child, "__html__", None)) is not None:
+        content = str(html())
+    elif isinstance(child, (str, int)):
         return _render_child(str(child))
-    raise _child_error(child)
+    else:
+        raise _child_error(child)
+    # Only placeholders need custom concatenation. A trusted string subclass
+    # such as Markup would escape the tags added around it by repeat().
+    return content if type(content) is BoundString else str.__str__(content)
 
 
 def _child_error(child: object) -> TypeError:
@@ -287,8 +297,7 @@ class Fragment(_Markup):
     @classmethod
     def from_iterable(cls, children: Iterable[Child], /) -> Self:
         """Immediately consume children and snapshot their escaped HTML."""
-        parts, bound = _render_all(children)
-        return cls._from_rendered(join(parts) if bound else "".join(parts))
+        return cls._from_rendered(_render_children(children))
 
     @classmethod
     def _from_rendered(cls, rendered: str) -> Self:
@@ -404,7 +413,6 @@ class Element(_Markup):
         if attributes:
             names = ATTRIBUTE_NAMES
             merged: dict[str, Attribute] = {}
-            slots: list[Slot] | None = None
             if base:
                 # Normalize the new keywords first. New names follow the inherited ones,
                 # so only they are rendered onto the inherited opening tag. A name that
@@ -416,11 +424,7 @@ class Element(_Markup):
                     check_duplicates(attributes)
                 attributes = merged
                 merged = base | merged
-                if len(merged) == len(base) + len(attributes):
-                    if type(opening) is BoundString:
-                        # Appending keeps the inherited placeholder offsets.
-                        slots = list(opening.slots)
-                else:
+                if len(merged) != len(base) + len(attributes):
                     attributes = merged
                     opening = opening_tag(tag)
             # Inherited names are already normalized. Fresh attributes are normalized
@@ -433,32 +437,15 @@ class Element(_Markup):
                 else:
                     name = names.get(keyword) or attribute_name(keyword)
                     merged[name] = value
+                # Keep plain strings on the direct escape path. Addition preserves
+                # any slots already present in the opening tag.
                 if type(value) is str:
-                    opening = f'{opening} {name}="{_escape(value)}"'
-                elif value is None or value is False:
-                    continue
-                elif value is True:
-                    opening = f"{opening} {name}"
-                elif type(value) is int or type(value) is float:
-                    # Plain numbers never contain a character that needs escaping.
-                    opening = f'{opening} {name}="{value}"'
-                elif isinstance(value, (str, int, float)):
-                    text = str(value)
-                    if type(text) is BoundString:
-                        text = escape_bound(text)
-                        prefix = f' {name}="'
-                        if slots is None:
-                            slots = []
-                        slots.extend(shift(attribute_slots(text, name, len(prefix)), len(opening)))
-                        opening = f'{opening}{prefix}{text}"'
-                    else:
-                        opening = f'{opening} {name}="{_escape(text)}"'
+                    opening += f' {name}="{_escape(value)}"'
                 else:
-                    raise _attribute_error(value)
+                    opening += _render_attribute(name, value)
             if not base and len(merged) != len(attributes):
                 check_duplicates(attributes)
-            if slots:
-                opening = BoundString(opening, tuple(slots))
+            if type(opening) is BoundString:
                 plain = False
             definition = (tag, merged, opening, closing, plain)
         elif not children:
@@ -506,58 +493,18 @@ class Element(_Markup):
             ):
                 # Nothing to replace or merge: an element without children stays as it is.
                 return self
-        # A missing first child means no positional children at all. Several children
-        # join once with the tags around them, rather than joining and then wrapping,
-        # so a large document is written once per level instead of twice.
         if first is _MISSING:
             html = f"{opening}>{closing}"
         elif not closing:
             raise ValueError(f"The {tag} element cannot have children")
         elif children:
-            # Appending in a loop costs less than a comprehension and a separate scan,
-            # and rendering the first child apart avoids packing it with the rest.
-            content = (
-                first._html
-                if type(first) is Element
-                else _escape(first)
-                if type(first) is str
-                else _render_child(first)
-            )
-            bound = type(content) is BoundString
-            parts = [opening, ">", content]
-            for child in children:
-                content = (
-                    child._html
-                    if type(child) is Element
-                    else _escape(child)
-                    if type(child) is str
-                    else _render_child(child)
-                )
-                if type(content) is BoundString:
-                    bound = True
-                parts.append(content)
-            parts.append(closing)
-            html = join(parts) if bound else "".join(parts)
+            html = _render_children(children, opening, closing, first)
         elif type(first) is str:
             html = f"{opening}>{_escape(first)}{closing}"
         elif isinstance(first, (list, tuple)):
-            parts = [opening, ">"]
-            bound = False
-            for child in first:
-                if type(child) is Element:
-                    content = child._html
-                elif type(child) is str:
-                    parts.append(_escape(child))
-                    continue
-                else:
-                    content = _render_child(child)
-                if type(content) is BoundString:
-                    bound = True
-                parts.append(content)
-            parts.append(closing)
-            html = join(parts) if bound else "".join(parts)
+            html = _render_children(first, opening, closing)
         else:
-            content = first._html if type(first) is Element else _render_child(first)
+            content = _render_child(first)
             html = f"{opening}>{content}{closing}"
             if type(content) is BoundString:
                 # The content follows the opening tag, whose own slots stay in place.
@@ -608,16 +555,7 @@ class Element(_Markup):
         if not closing:
             raise ValueError(f"The {tag} element cannot have children")
         contents: list[str] = []
-        bound = False
-        escape = _escape
-        for item in items:
-            if type(item) is str:
-                contents.append(escape(item))
-            else:
-                content = _render_child(item)
-                if type(content) is BoundString:
-                    bound = True
-                contents.append(content)
+        bound = _append_children(contents, items)
         if not contents:
             return Fragment._from_rendered("")
         if tag in NEWLINE_TAGS:

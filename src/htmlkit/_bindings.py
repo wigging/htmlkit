@@ -24,7 +24,7 @@ _KEYS: WeakValueDictionary[int, _Binding] = WeakValueDictionary()
 # A slot is ``(start, end, binding, name)``, the span of a placeholder in its string. A
 # name of None marks content, "" a value interpolated into attribute text, and any other
 # name a whole `` name="..."`` attribute that a value can drop or flag.
-type Slot = tuple[int, int, _Binding, str | None]
+type _Slot = tuple[int, int, _Binding, str | None]
 type Template = tuple[list[str], list[tuple[int, _Getter]], list[tuple[int, str | None, _Getter]]]
 
 
@@ -42,7 +42,7 @@ class _Binding:
 _ITEM = _Binding(lambda item: item)
 
 
-def shift(slots: tuple[Slot, ...], offset: int) -> tuple[Slot, ...]:
+def shift(slots: tuple[_Slot, ...], offset: int) -> tuple[_Slot, ...]:
     """Move slots right by ``offset`` characters."""
     if len(slots) == 1:
         # Most bound strings hold one placeholder; skip the generator for them.
@@ -57,10 +57,10 @@ class BoundString(str):
     """String content that owns its placeholder slots and its compiled template."""
 
     __slots__ = ("slots", "template")
-    slots: tuple[Slot, ...]
+    slots: tuple[_Slot, ...]
     template: Template | None
 
-    def __new__(cls, html: str, slots: tuple[Slot, ...]) -> Self:
+    def __new__(cls, html: str, slots: tuple[_Slot, ...]) -> Self:
         value = super().__new__(cls, html)
         value.slots = slots
         value.template = None
@@ -91,7 +91,7 @@ class BoundString(str):
 def join(parts: list[str], separator: str = "") -> str:
     """Join pieces, moving each placeholder slot to its place in the result."""
     html = separator.join(parts)
-    slots: list[Slot] = []
+    slots: list[_Slot] = []
     offset = 0
     step = len(separator)
     for part in parts:
@@ -150,7 +150,7 @@ def escape_bound(text: BoundString) -> BoundString:
                 ((offset, offset + end - start, binding, None),),
             )
     pieces: list[str] = []
-    escaped: list[Slot] = []
+    escaped: list[_Slot] = []
     offset = position = 0
     for start, end, binding, name in slots:
         if name:
@@ -168,16 +168,27 @@ def escape_bound(text: BoundString) -> BoundString:
     return BoundString("".join(pieces), tuple(escaped))
 
 
-def attribute_slots(value: BoundString, name: str | None, offset: int) -> tuple[Slot, ...]:
-    """Return slots for an escaped value placed ``offset`` characters into its attribute.
+def bound_attribute(name: str | None, value: BoundString) -> BoundString:
+    """Escape an attribute and position its slots for a later repeat().
 
-    A named attribute whose value is exactly one placeholder becomes a whole attribute
-    slot starting at 0, so the filled value follows the rules for None, False, and True.
+    A lone placeholder owns the whole named attribute so it can omit or flag it.
+    In interpolated text, even a lone placeholder can only fill the text.
     """
+    value = escape_bound(value)
     slots = value.slots
-    if name and len(slots) == 1 and slots[0][0] == 0 and slots[0][1] == len(value):
-        return ((0, offset + len(value) + 1, slots[0][2], name),)
-    return tuple((start + offset, end + offset, binding, "") for start, end, binding, _ in slots)
+    if name is None:
+        html = value
+        offset = 0
+    else:
+        prefix = f' {name}="'
+        html = f'{prefix}{value}"'
+        if len(slots) == 1 and slots[0][0] == 0 and slots[0][1] == len(value):
+            return BoundString(html, ((0, len(html), slots[0][2], name),))
+        offset = len(prefix)
+    return BoundString(
+        html,
+        tuple((start + offset, end + offset, binding, "") for start, end, binding, _ in slots),
+    )
 
 
 def bind(accessor: str | _Getter | None = None, /) -> str:
