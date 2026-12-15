@@ -232,7 +232,7 @@ def test_repeat_template() -> None:
     assert str(p(bind()).repeat(["<x>"])) == "<p>&lt;x&gt;</p>"
 
 
-def test_repeat_integers() -> None:
+def test_integers() -> None:
     """Render integers without bypassing escaping or HTML hooks on subclasses."""
 
     class _TextInt(int):
@@ -243,10 +243,14 @@ def test_repeat_integers() -> None:
         def __html__(self) -> str:
             return "<b>three</b>"
 
-    assert str(p(each).repeat([0, -12, 10**30, True, False, _TextInt(1), _HtmlInt(3)])) == (
+    values = [0, -12, 10**30, True, False, _TextInt(1), _HtmlInt(3)]
+    expected = (
         "<p>0</p><p>-12</p><p>1000000000000000000000000000000</p>"
         "<p></p><p></p><p>&lt;one &amp; two&gt;</p><p><b>three</b></p>"
     )
+    assert str(p(each).repeat(values)) == expected
+    # A lone integer child takes its own path in a call.
+    assert "".join(str(p(value)) for value in values) == expected
 
 
 def test_repeat_reentrant() -> None:
