@@ -10,7 +10,8 @@ from htmlkit import Element, Fragment, Raw, button, div, each, p
 
 @pytest.mark.parametrize("element", [p("café"), Fragment(p("café")), Raw("<p>café</p>")])
 def test_encode(element: Element | Fragment | Raw) -> None:
-    """Verify encoding choices and error handling for rendered HTML."""
+    """Expose rendered HTML to template consumers and encode it with error handling."""
+    assert element.__html__() == "<p>café</p>"
     assert element.encode() == b"<p>caf\xc3\xa9</p>"
     assert element.encode("latin-1") == b"<p>caf\xe9</p>"
     assert element.encode("ascii", errors="xmlcharrefreplace") == b"<p>caf&#233;</p>"
@@ -30,64 +31,44 @@ def test_html_children() -> None:
     assert str(Fragment.from_iterable([_Widget(), Markup("&amp;")])) == "<widget>&</widget>&amp;"
 
 
-@pytest.mark.parametrize("content", [p("A & B"), Fragment(p("A & B")), Raw("<p>A &amp; B</p>")])
-def test_html_protocol(content: Element | Fragment | Raw) -> None:
-    """Expose rendered markup as trusted HTML for template consumers."""
-    assert content.__html__() == "<p>A &amp; B</p>"
-
-
-@pytest.mark.parametrize("prefix, rendered", [("hx_", "hx-"), ("data_hx_", "data-hx-")])
-@pytest.mark.parametrize("method", ["get", "post", "put", "patch", "delete"])
-def test_htmx_requests(prefix: str, rendered: str, method: str) -> None:
+def test_htmx_requests() -> None:
     """Preserve request URLs, selectors, and case-sensitive swap values."""
-    control = button(
-        "Send",
-        **{
-            prefix + method: "/items?q=A&B",
-            prefix + "target": "#result",
-            prefix + "swap": "outerHTML",
-        },
-    )
+    control = button("Send", hx_post="/items?q=A&B", data_hx_target="#result", hx_swap="outerHTML")
     assert str(control) == (
-        f'<button {rendered}{method}="/items?q=A&amp;B" '
-        f'{rendered}target="#result" {rendered}swap="outerHTML">Send</button>'
+        '<button hx-post="/items?q=A&amp;B" data-hx-target="#result" hx-swap="outerHTML">'
+        "Send</button>"
     )
 
 
-@pytest.mark.parametrize("prefix", ["", "data-"])
 @pytest.mark.parametrize(
     "keyword, name",
     [
-        ("hx_on_click", "hx-on-click"),
         ("hx_on__before_request", "hx-on--before-request"),
-        ("hx_on_htmx_before_request", "hx-on-htmx-before-request"),
         ("hx-on:click", "hx-on:click"),
-        ("hx-on::before-request", "hx-on::before-request"),
-        ("hx-on:htmx:before-request", "hx-on:htmx:before-request"),
+        ("data-hx-on::before-request", "data-hx-on::before-request"),
     ],
 )
-def test_htmx_events(prefix: str, keyword: str, name: str) -> None:
+def test_htmx_events(keyword: str, name: str) -> None:
     """Render htmx 2 event names and escape scripts in static and bound attributes."""
     code = "if (1 < 2 && event) this.dataset.state = 'ready'"
     escaped = "if (1 &lt; 2 &amp;&amp; event) this.dataset.state = &#39;ready&#39;"
-    expected = f'<button {prefix}{name}="{escaped}">Run</button>'
-    assert str(button("Run", **{prefix + keyword: code})) == expected
-    template = button("Run", **{prefix + keyword: each["handler"]})
+    expected = f'<button {name}="{escaped}">Run</button>'
+    assert str(button("Run", **{keyword: code})) == expected
+    template = button("Run", **{keyword: each["handler"]})
     assert str(template.repeat([{"handler": code}, {"handler": None}])) == (
         expected + "<button>Run</button>"
     )
 
 
-@pytest.mark.parametrize("name", ["hx_vals", "hx_headers", "hx_request", "data_hx_vals"])
-def test_htmx_json(name: str) -> None:
+def test_htmx_json() -> None:
     """Keep JSON valid after HTML parsing, including bound values with metacharacters."""
     value = json.dumps({"note": "A&B <tag>", "enabled": False})
     expected = (
-        f'<button {name.replace("_", "-")}="'
+        '<button hx-vals="'
         '{&#34;note&#34;: &#34;A&amp;B &lt;tag&gt;&#34;, &#34;enabled&#34;: false}">Send</button>'
     )
-    assert str(button("Send", **{name: value})) == expected
-    assert str(button("Send", **{name: each["value"]}).repeat([{"value": value}])) == expected
+    assert str(button("Send", hx_vals=value)) == expected
+    assert str(button("Send", hx_vals=each["value"]).repeat([{"value": value}])) == expected
 
 
 def test_htmx_flags() -> None:

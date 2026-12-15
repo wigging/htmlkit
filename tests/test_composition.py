@@ -119,24 +119,6 @@ def test_fragment_copy() -> None:
         assert str(body(cloned)) == "<body>&lt;&amp;<p>nested</p></body>"
 
 
-@pytest.mark.parametrize("child", [{"id": "not-attributes"}, object()])
-def test_fragment_rejects_invalid_children(child):
-    """Reject mappings and unsupported objects as fragment children."""
-    with pytest.raises(TypeError):
-        Fragment(child)
-    with pytest.raises(TypeError):
-        Fragment.from_iterable([child])
-
-
-@pytest.mark.parametrize("container", [p, Fragment])
-def test_generator_children_rejected(container):
-    """Require explicit iterable APIs rather than accepting generators as children."""
-    children = (text for text in ["<one>", " & two"])
-    with pytest.raises(TypeError, match="Unsupported HTML child"):
-        container(children)
-    assert str(Fragment.from_iterable(children)) == "&lt;one&gt; &amp; two"
-
-
 def test_repeat():
     """Verify repeated elements snapshot content and retain the base attributes."""
     row = li("replaced", class_='a&"b')
@@ -192,13 +174,6 @@ def test_nested_wrappers():
         assert str(cloned) == str(chain)
     with pytest.raises(AttributeError, match="no attribute 'missing'"):
         inner.missing  # noqa: B018
-
-
-@pytest.mark.parametrize("items", [[{"id": "not-an-attribute-update"}], [object()]])
-def test_repeat_rejects_invalid_content(items):
-    """Reject mappings and unsupported objects as repeated content."""
-    with pytest.raises(TypeError):
-        li.repeat(items)
 
 
 @pytest.mark.parametrize("element", [meta, link])

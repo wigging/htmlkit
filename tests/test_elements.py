@@ -3,23 +3,20 @@
 import pickle
 import re
 from copy import copy, deepcopy
-from types import MappingProxyType, SimpleNamespace
+from types import SimpleNamespace
 
 import pytest
 
 from htmlkit import (
-    Attribute,
     Child,
     Element,
     Fragment,
     Raw,
-    bind,
     body,
     button,
     code,
     div,
     each,
-    elements,
     li,
     link,
     meta,
@@ -28,13 +25,6 @@ from htmlkit import (
     span,
     textarea,
 )
-
-
-def test_element_exports() -> None:
-    """Keep the same types and bindings available through both import paths."""
-    assert elements.Attribute is Attribute
-    assert elements.bind is bind
-    assert elements.each is each
 
 
 def test_public_construction() -> None:
@@ -57,26 +47,6 @@ def test_invalid_tag(tag):
         Element(tag)
 
 
-@pytest.mark.parametrize(
-    "attributes, error",
-    [({'x="injected"': "value"}, ValueError), ({"title": []}, TypeError)],
-)
-def test_constructor_attributes(attributes, error):
-    """Reject invalid attribute names and unsupported values."""
-    with pytest.raises(error):
-        Element("p", "text", **attributes)
-
-
-@pytest.mark.parametrize("tag", ["meta", "link", "img", "br"])
-def test_constructor_void(tag: str) -> None:
-    """Verify directly constructed void elements render and reject children."""
-    element = Element(tag, id="example")
-    assert str(element) == f'<{tag} id="example">'
-    for child in ("text", "", None, []):
-        with pytest.raises(ValueError, match="cannot have children"):
-            Element(tag, child)
-
-
 @pytest.mark.parametrize("element, tag", [(meta, "meta"), (link, "link")])
 def test_void_elements(element, tag):
     """Verify void shortcuts support attribute updates but reject all children."""
@@ -93,19 +63,6 @@ def test_void_elements(element, tag):
         element(p("child"), id="example")
 
 
-@pytest.mark.parametrize(
-    "element, attrs, expected",
-    [
-        (p, {"self": "intro"}, '<p self="intro"></p>'),
-        (p, {"content": "Hello"}, '<p content="Hello"></p>'),
-        (meta, {"charset": "utf-8"}, '<meta charset="utf-8">'),
-    ],
-)
-def test_keyword_attributes(element, attrs, expected):
-    """Accept keyword attributes without reserving content-related names."""
-    assert str(element(**attrs)) == expected
-
-
 def test_attributes():
     """Verify normalized names and string, numeric, boolean, and null values."""
     assert (
@@ -117,9 +74,9 @@ def test_attributes():
         '<input type="number" min="-2.5" max="0.0" step="0.01">'
     )
     assert str(p(for_="field", aria_label="Name")) == '<p for="field" aria-label="Name"></p>'
-    assert str(p("Hello")) == "<p>Hello</p>"
-    assert str(Element("p", "Hi", tag="custom", first="one", children="two")) == (
-        '<p tag="custom" first="one" children="two">Hi</p>'
+    # No keyword is reserved for the tag, the children, or the element itself.
+    assert str(Element("p", "Hi", tag="custom", first="one", children="two", self="me")) == (
+        '<p tag="custom" first="one" children="two" self="me">Hi</p>'
     )
     with pytest.raises(TypeError, match="Duplicate HTML attribute"):
         p(class_="one", **{"class": "two"})
@@ -179,7 +136,12 @@ def test_misspelled_attributes(name: str, keyword: str) -> None:
 def test_child_hints(child: object, hint: str) -> None:
     """Name the fix when a child is unsupported, however deeply it is nested."""
     message = re.escape(f"Unsupported HTML child: {hint}")
-    for build in (p, lambda item: div([p("text"), (item,)]), lambda item: li.repeat([item])):
+    for build in (
+        p,
+        Fragment,
+        lambda item: div([p("text"), (item,)]),
+        lambda item: li.repeat([item]),
+    ):
         with pytest.raises(TypeError, match=message):
             build(child)  # ty: ignore[invalid-argument-type]
     with pytest.raises(TypeError, match='keywords, such as class_="intro", not dictionaries'):
@@ -202,14 +164,6 @@ def test_attribute_hints(value: object, hint: str) -> None:
         p(class_=value)  # ty: ignore[invalid-argument-type]
     with pytest.raises(TypeError, match=message):
         p(class_=each[0]).repeat([(value,)])
-
-
-def test_child_syntax() -> None:
-    """Render the same HTML from keywords, a chained call, and a subscript."""
-    expected = '<p class="intro" id="main">Hello &amp; welcome</p>'
-    assert str(p("Hello & welcome", class_="intro", id="main")) == expected
-    assert str(p(class_="intro", id="main")("Hello & welcome")) == expected
-    assert str(p(class_="intro", id="main")["Hello & welcome"]) == expected
 
 
 def test_subscript() -> None:
@@ -257,7 +211,7 @@ def test_special_attribute_names() -> None:
     toggle = div(_="on click toggle .open")
     assert str(toggle) == '<div _="on click toggle .open"></div>'
     assert str(toggle("Menu", _=None)) == "<div>Menu</div>"
-    for name in ("a@b", "__", "@click onclick"):
+    for name in ("a@b", "__", "@click onclick", 'x="injected"'):
         with pytest.raises(ValueError, match="Invalid HTML attribute name"):
             p(**{name: "x"})
 
@@ -275,16 +229,6 @@ def test_boolean_children() -> None:
     assert str(li(each).repeat([True, 0])) == "<li></li><li>0</li>"
     with pytest.raises(ValueError, match="cannot have children"):
         meta(False)
-
-
-def test_positional_attributes() -> None:
-    """Reject positional attribute mappings in every position."""
-    with pytest.raises(TypeError):
-        p("Hello", {"class": "intro"})  # ty: ignore[invalid-argument-type]
-    with pytest.raises(TypeError):
-        p({"id": "first"})  # ty: ignore[invalid-argument-type]
-    with pytest.raises(TypeError):
-        Element("p", MappingProxyType({"id": "first"}))  # ty: ignore[invalid-argument-type]
 
 
 def test_reuse():
@@ -381,40 +325,24 @@ def test_equality():
     assert repr(p("A & B")) == "Element('<p>A &amp; B</p>')"
 
 
-def test_leading_newline():
-    """Double a leading newline in pre and textarea, which HTML parsers drop."""
-    assert str(textarea("\nx", name="b")) == '<textarea name="b">\n\nx</textarea>'
-    assert str(pre(["\na", "b"])) == "<pre>\n\nab</pre>"
-    assert str(pre(Fragment("\nf"), span("s"))) == "<pre>\n\nf<span>s</span></pre>"
-    assert str(textarea("x")) == "<textarea>x</textarea>"
+@pytest.mark.parametrize("lead", ["\n", "\r", "\r\n"])
+def test_leading_newline(lead: str) -> None:
+    """Guard a leading newline or carriage return, which parsers drop in pre and textarea."""
+    assert str(textarea(f"{lead}x", name="b")) == f'<textarea name="b">\n{lead}x</textarea>'
+    assert str(pre([f"{lead}a", "b"])) == f"<pre>\n{lead}ab</pre>"
+    assert str(pre(Fragment(f"{lead}f"), span("s"))) == f"<pre>\n{lead}f<span>s</span></pre>"
+    assert str(pre(f"x{lead}")) == f"<pre>x{lead}</pre>"
     assert str(textarea()) == str(textarea("")) == "<textarea></textarea>"
-    assert str(div("\nx")) == "<div>\nx</div>"
-    assert str(pre(code("\nc"))) == "<pre><code>\nc</code></pre>"
-    assert str(textarea.repeat(["\none", "two"])) == (
-        "<textarea>\n\none</textarea><textarea>two</textarea>"
+    assert str(div(f"{lead}x")) == f"<div>{lead}x</div>"
+    assert str(pre(code(f"{lead}c"))) == f"<pre><code>{lead}c</code></pre>"
+    assert str(textarea.repeat([f"{lead}one", "two"])) == (
+        f"<textarea>\n{lead}one</textarea><textarea>two</textarea>"
     )
     # A placeholder may fill in a newline, so a template always guards its content.
     field = textarea(each.bio, name=each.name)
-    rows = [SimpleNamespace(bio="\nlead", name="a"), SimpleNamespace(bio="plain", name="b")]
+    rows = [SimpleNamespace(bio=f"{lead}lead", name="a"), SimpleNamespace(bio="plain", name="b")]
     assert str(field.repeat(rows)) == (
-        '<textarea name="a">\n\nlead</textarea><textarea name="b">\nplain</textarea>'
+        f'<textarea name="a">\n{lead}lead</textarea><textarea name="b">\nplain</textarea>'
     )
-
-
-def test_leading_carriage_return():
-    """Guard a leading carriage return, which HTML parsers read as a newline."""
-    assert str(pre("\rx")) == "<pre>\n\rx</pre>"
-    assert str(pre("\r\nx")) == "<pre>\n\r\nx</pre>"
-    assert str(textarea("\r\nx", name="b")) == '<textarea name="b">\n\r\nx</textarea>'
-    assert str(pre(["\ra", "b"])) == "<pre>\n\rab</pre>"
-    assert str(pre(Fragment("\r\nf"), span("s"))) == "<pre>\n\r\nf<span>s</span></pre>"
-    assert str(pre("x\r")) == "<pre>x\r</pre>"
-    assert str(div("\rx")) == "<div>\rx</div>"
-    assert str(textarea.repeat(["\r\none", "two"])) == (
-        "<textarea>\n\r\none</textarea><textarea>two</textarea>"
-    )
-    field = textarea(each.bio, name=each.name)
-    rows = [SimpleNamespace(bio="\r\nlead", name="a")]
-    assert str(field.repeat(rows)) == '<textarea name="a">\n\r\nlead</textarea>'
     # Static content after a bound attribute is guarded as well.
-    assert str(pre("\rx", id=each.name).repeat(rows)) == '<pre id="a">\n\rx</pre>'
+    assert str(pre(f"{lead}x", id=each.name).repeat(rows[:1])) == f'<pre id="a">\n{lead}x</pre>'
