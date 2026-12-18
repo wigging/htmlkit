@@ -90,3 +90,5 @@ def index(request):
     page = html(body(h1("Hello"), p("Built with htmlkit.")))
     return HttpResponse(str(page))
 ```
+
+To use an element in a Django template, pass it in the context and apply the `safe` filter, as described in [trusted HTML](trusted-html.html).

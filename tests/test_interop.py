@@ -31,6 +31,14 @@ def test_html_children() -> None:
     assert str(Fragment.from_iterable([_Widget(), Markup("&amp;")])) == "<widget>&</widget>&amp;"
 
 
+def test_django_lookup() -> None:
+    """Keep an element's children under Django's rule of calling callables in templates."""
+    card = div(p("Hi"), class_="card")
+    # Django's variable lookup calls a callable unless it sets do_not_call_in_templates.
+    resolved = card if getattr(card, "do_not_call_in_templates", False) else card()
+    assert str(resolved) == '<div class="card"><p>Hi</p></div>'
+
+
 def test_htmx_requests() -> None:
     """Preserve request URLs, selectors, and case-sensitive swap values."""
     control = button("Send", hx_post="/items?q=A&B", data_hx_target="#result", hx_swap="outerHTML")

@@ -45,7 +45,7 @@ PAGES = (
     (
         "Trusted HTML",
         "trusted-html.html",
-        "`Raw`, the `__html__()` protocol, MarkupSafe, and Jinja",
+        "`Raw`, the `__html__()` protocol, MarkupSafe, Jinja, and Django",
     ),
     (
         "Components and typing",

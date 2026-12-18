@@ -346,6 +346,9 @@ class Element(_Markup):
     _tag: Tag
     _inner: str | Element
     _count: int
+    # Django templates call any callable that a variable resolves to. An empty call
+    # returns the element without its children, so tell Django to leave elements uncalled.
+    do_not_call_in_templates = True
 
     def __getattr__(self, name: str) -> str:
         """Materialize and cache the rendered HTML of an element that wraps a chain."""
